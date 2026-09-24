@@ -233,7 +233,7 @@ Returns a new MultiVector with all basis vectors removed from the sparse basis w
 This function is not type stable, because the return type depends on the sparse basis.
 """
 function prune(mv::MultiVector; rtol = 1e-8)
-    threshold = rtol * abs(maximum(coefficients(mv)))
+    threshold = rtol * maximum(abs, coefficients(mv))
     selector = findall(c -> abs(c) > threshold, coefficients(mv))
     if isempty(selector)
         zero(mv)
@@ -291,7 +291,7 @@ Returns a tuple of the resulting multivector and its grade.
 """
 function maxgrade(mv::MultiVector ; rtol = 1e-8)
     ca = algebra(mv)
-    threshold = rtol * abs(maximum(coefficients(mv)))
+    threshold = rtol * maximum(abs, coefficients(mv))
     kmax = maximum(basegrade(ca, i) for (i,c) in zip(baseindices(mv), coefficients(mv)) if abs(c) > threshold)
     grade(mv, kmax), kmax
 end
@@ -305,7 +305,7 @@ Returns a tuple of the resulting multivector and its grade.
 """
 function mingrade(mv::MultiVector ; rtol = 1e-8)
     ca = algebra(mv)
-    threshold = rtol * abs(maximum(coefficients(mv)))
+    threshold = rtol * maximum(abs, coefficients(mv))
     kmax = minimum(basegrade(ca, i) for (i,c) in zip(baseindices(mv), coefficients(mv)) if abs(c) > threshold)
     grade(mv, kmax), kmax
 end
