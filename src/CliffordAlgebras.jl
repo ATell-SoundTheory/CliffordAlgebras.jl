@@ -10,6 +10,7 @@ export zero, iszero, one, isone
 export ==, algebra, eltype, isapprox
 export baseindices, coefficients, coefficient
 export scalar, prune, extend
+export cleanup, with_cleanup
 export grade, isgrade, maxgrade, mingrade
 export reverse, ~
 export conj, grin, dual, even, odd
@@ -26,6 +27,7 @@ export Λᵏ, exp, outermorphism
 include("utils.jl")
 include("algebra.jl")
 include("multivector.jl")
+include("cleanup.jl")
 include("arithmetic.jl")
 
 end

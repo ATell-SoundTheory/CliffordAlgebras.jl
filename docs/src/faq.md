@@ -81,3 +81,16 @@ Operations require both operands to belong to the same algebra. Construct both o
 ## `prune` changes the type — is that intended?
 
 Yes. `prune` removes zero coefficients and may return a different sparse type. Use `extend(mv)` if you need a full, fixed representation.
+
+## How are floating-point round-off terms handled?
+
+Arithmetic results automatically pass through `cleanup`. Coefficients smaller
+than the default relative threshold `1e-8` are removed, and coefficients that
+differ from a nearby integer only by machine round-off are snapped to that
+integer. This is a readability convention, not a rigorous error estimate; use
+`cleanup(mv; rtol=..., atol=..., snap=...)` to choose explicit thresholds.
+
+The cleanup step may change the sparse type because small basis components are
+removed. To preserve raw coefficients for a calculation, wrap it in
+`with_cleanup(enabled=false) do ... end`; this setting is task-local and is
+restored after nested scopes or exceptions.

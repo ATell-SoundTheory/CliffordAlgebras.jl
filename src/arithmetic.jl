@@ -34,7 +34,7 @@ import SparseArrays.sparse, SparseArrays.sparsevec
         n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    :(_auto_cleanup(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
 (+)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA, a) + b
@@ -91,7 +91,7 @@ function generatefilteredprod(
         ) for n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    :(_auto_cleanup(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
 @generated function geometricprod(
@@ -189,7 +189,7 @@ See also: [`∧`](@ref), [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref)
 function map_coefficients(f, mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
     new_coeffs = map(f, coefficients(mv))
     T_new = eltype(new_coeffs)
-    MultiVector{CA,T_new, BI, K}(new_coeffs)
+    _auto_cleanup(MultiVector{CA,T_new, BI, K}(new_coeffs))
 end
 
 function mul_with_scalar(s::Real,mv::MultiVector)
@@ -358,7 +358,7 @@ function generatesymprod(
         ) for n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector(Algebra(a), $BI, $coeffsexpr))
+    :(_auto_cleanup(@inbounds MultiVector(Algebra(a), $BI, $coeffsexpr)))
 end
 
 
@@ -436,7 +436,7 @@ Calculates the anti-commutator ab+ba of two MultiVectors a and b.
         ) for n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    :(_auto_cleanup(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
 """
@@ -483,7 +483,7 @@ Projects the MultiVector onto k-vectors. Similar to grade(mv,k), but uses
         return :(MultiVector($CA, zero($T)))
     end
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    :(_auto_cleanup(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
 (Λᵏ)(mv::MultiVector, k::Integer) = Λᵏ(mv, Val(k))
@@ -524,7 +524,9 @@ function Base.isapprox(mv1::MultiVector, mv2::MultiVector;
     algebra(mv1) === algebra(mv2) || return false
     n1 = norm(coefficients(mv1))
     n2 = norm(coefficients(mv2))
-    n12 = norm(coefficients(mv1 - mv2))
+    # Subtraction is an automatic-cleanup boundary; bypass it here so the
+    # caller's explicit `atol`/`rtol` remains the only comparison tolerance.
+    n12 = norm(coefficients(_without_cleanup(() -> mv1 - mv2)))
     n12 < max(atol, rtol*max(n1,n2))
 end
 function Base.isapprox(mv::MultiVector, x::Real; kw...)
@@ -573,7 +575,7 @@ end
 
 Finds the inverse of the MultiVector. If no inverse exists a SingularException is thrown.
 """
-@generated function inv(mv::MultiVector)
+@generated function _inv_raw(mv::MultiVector)
 #function inv_generator(mv::Type{<:MultiVector})
     # Strategy: We can reduce the size of the problem
     # by looking only at self-adjoint multivectors.
@@ -692,6 +694,8 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     end
 end
 
+inv(mv::MultiVector) = _finish_computation(() -> _inv_raw(mv))
+
 function inv_fallback(mv::MultiVector)
     M = matrix(mv)
     e = vector(basevector(algebra(mv), :𝟏))
@@ -729,9 +733,11 @@ It may take advantage of commuting base vectors and split off exponential factor
 Calling prune or grade before exp may help to find the best algorithm for the exponential evaluation.
 """
 
-@generated function exp(mv::MultiVector)
+@generated function _exp_raw(mv::MultiVector)
     expr_exp(mv)
 end
+
+exp(mv::MultiVector) = _finish_computation(() -> _exp_raw(mv))
 function expr_exp(::Type{mv}) where {mv <: MultiVector}
     # 1. Identify (optimal) subsets of base vectors so that all vectors in such a set commute with all vectors outside the set. 
     ca = algebra(mv)
@@ -793,7 +799,7 @@ function inv0(x)
     ifelse(iszero(x), zero(y), y)
 end
 
-function exp_trig(mv::MultiVector)
+function _exp_trig_raw(mv::MultiVector)
     T = float(eltype(mv))
     s = zero(T)
     for c in coefficients(mv)
@@ -804,7 +810,9 @@ function exp_trig(mv::MultiVector)
     return c + s * mv * inv0(x)
 end
 
-function exp_hyp(mv::MultiVector)
+exp_trig(mv::MultiVector) = _finish_computation(() -> _exp_trig_raw(mv))
+
+function _exp_hyp_raw(mv::MultiVector)
     T = float(eltype(mv))
     s = zero(T)
     for c in coefficients(mv)
@@ -814,8 +822,10 @@ function exp_hyp(mv::MultiVector)
     return cosh(x) + sinh(x) * mv * inv0(x)
 end
 
+exp_hyp(mv::MultiVector) = _finish_computation(() -> _exp_hyp_raw(mv))
 
-function exp_fallback(mv::MultiVector; order::Integer = 32)
+
+function _exp_fallback_raw(mv::MultiVector; order::Integer = 32)
     result = one(mv)
     xpower = one(mv)
     c = inv(one(eltype(mv)))
@@ -827,8 +837,11 @@ function exp_fallback(mv::MultiVector; order::Integer = 32)
     result
 end
 
+exp_fallback(mv::MultiVector; order::Integer = 32) =
+    _finish_computation(() -> _exp_fallback_raw(mv; order=order))
 
-function exp_fallback2(mv::MultiVector; order::Integer = 16)
+
+function _exp_fallback2_raw(mv::MultiVector; order::Integer = 16)
     s = inv(2.0^order)
     x = mv * s
     h = 1 + x * (x * (x * inv(6) + inv(2)) + 1)
@@ -838,13 +851,16 @@ function exp_fallback2(mv::MultiVector; order::Integer = 16)
     h
 end
 
+exp_fallback2(mv::MultiVector; order::Integer = 16) =
+    _finish_computation(() -> _exp_fallback2_raw(mv; order=order))
+
 
 """
     outermorphism(A::AbstractMatrix, mv::MultiVector)
 
 Calculates the outermorphism f of the MultiVector defined by f(v) = Av if v is in the grade-1 subspace of the algebra.
 """
-@generated function outermorphism(A::AbstractMatrix, mv::MultiVector)
+@generated function _outermorphism_raw(A::AbstractMatrix, mv::MultiVector)
     ca = Algebra(mv)
     bi = baseindices(mv)
     bt = basetable(ca)
@@ -874,3 +890,6 @@ Calculates the outermorphism f of the MultiVector defined by f(v) = Av if v is i
         end
     end
 end
+
+outermorphism(A::AbstractMatrix, mv::MultiVector) =
+    _finish_computation(() -> _outermorphism_raw(A, mv))

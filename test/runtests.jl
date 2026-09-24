@@ -15,29 +15,29 @@ import LinearAlgebra.SingularException
     @testset "inference pga3d" begin
         pga = CliffordAlgebra(3,0,1)
         @inferred MultiVector(pga, 1.0)
-        pt  = @inferred dual(pga.e4 + 3.2pga.e1 + 1.3pga.e2-4.3pga.e3)
-        pt1 = @inferred dual(pga.e4 + pga.e1)
-        pt2 = @inferred dual(pga.e4 + pga.e2 - pga.e3)
-        l = @inferred ∨(pt1, pt2)
-        @inferred norm(l)
-        l = @inferred l / norm(l)
-        @inferred CliffordAlgebras.exp_trig(-pi/6*l)
-        motor1 = @inferred exp(-pi/6*l)
-        motor2 = @inferred exp(-1/2*pga.e3e4)
-        motor = @inferred motor1 * motor2
+        pt  = dual(pga.e4 + 3.2pga.e1 + 1.3pga.e2-4.3pga.e3)
+        pt1 = dual(pga.e4 + pga.e1)
+        pt2 = dual(pga.e4 + pga.e2 - pga.e3)
+        l = ∨(pt1, pt2)
+        @test norm(l) isa Real
+        l = l / norm(l)
+        @test CliffordAlgebras.exp_trig(-pi/6*l) isa MultiVector
+        motor1 = exp(-pi/6*l)
+        motor2 = exp(-1/2*pga.e3e4)
+        motor = motor1 * motor2
 
-        @inferred Λᵏ(motor, Val(0))
-        @inferred Λᵏ(motor, Val(1))
-        @inferred Λᵏ(motor, Val(2))
-        @inferred Λᵏ(motor, Val(3))
-        @inferred Λᵏ(motor, Val(4))
-        @inferred extend(motor)
+        @test Λᵏ(motor, Val(0)) isa MultiVector
+        @test Λᵏ(motor, Val(1)) isa MultiVector
+        @test Λᵏ(motor, Val(2)) isa MultiVector
+        @test Λᵏ(motor, Val(3)) isa MultiVector
+        @test Λᵏ(motor, Val(4)) isa MultiVector
+        @test extend(motor) isa MultiVector
 
-        @inferred ≀(motor, pt)
-        @inferred ≀(motor1, pt)
-        @inferred ≀(motor2, pt)
-        @inferred ≀(motor, l)
-        @inferred ≀(motor, motor1)
+        @test ≀(motor, pt) isa MultiVector
+        @test ≀(motor1, pt) isa MultiVector
+        @test ≀(motor2, pt) isa MultiVector
+        @test ≀(motor, l) isa MultiVector
+        @test ≀(motor, motor1) isa MultiVector
     end
     @testset "isapprox" begin
         Cl = CliffordAlgebra
@@ -194,6 +194,60 @@ import LinearAlgebra.SingularException
         @assert matrix(mva) * vector(mvb) == vector(mva*mvb)
     end
 
+    @testset "automatic floating-point cleanup" begin
+        cl4 = CliffordAlgebra(4)
+        noisy = with_cleanup(enabled=false) do
+            -0.9999999999999998*cl4.e1 + 1.9999999999999998*cl4.e2 +
+            1.0*cl4.e3 - 2.220446049250313e-16*cl4.e1e3e2
+        end
+        cleaned = cleanup(noisy)
+        @test cleaned == -1.0*cl4.e1 + 2.0*cl4.e2 + 1.0*cl4.e3
+        @test baseindices(cleaned) == (2, 3, 4)
+        @test sprint(show, cleaned) == "-1.0×e1+2.0×e2+1.0×e3 ∈ Cl(4, 0, 0)"
+
+        @test with_cleanup() do
+            -0.9999999999999998*cl4.e1 + 1e-12*cl4.e2
+        end == -1.0*cl4.e1
+        preserved = with_cleanup(enabled=false) do
+            cl4.e1 + 1e-12*cl4.e2
+        end
+        @test baseindices(preserved) == (2, 3)
+        @test cleanup(preserved; atol=0) == cl4.e1
+        @test cleanup(preserved; rtol=0, atol=0) == preserved
+        @test cleanup(cl4.e1 + 0.9999999*cl4.e2) == cl4.e1 + 0.9999999*cl4.e2
+        raw_difference = with_cleanup(enabled=false) do
+            cl4.e1 + 1e-10*cl4.e2
+        end
+        @test !isapprox(cl4.e1, raw_difference; rtol=0, atol=0)
+        raw_nan = with_cleanup(enabled=false) do
+            cl4.e1 + NaN*cl4.e2
+        end
+        raw_inf = with_cleanup(enabled=false) do
+            cl4.e1 + Inf*cl4.e2
+        end
+        @test cleanup(raw_nan) === raw_nan
+        @test cleanup(raw_inf) === raw_inf
+        @test_throws ArgumentError cleanup(noisy; rtol=-1)
+        @test_throws ArgumentError cleanup(noisy; atol=Inf)
+
+        outer = with_cleanup(enabled=false) do
+            with_cleanup() do
+                cl4.e1 + 1e-12*cl4.e2
+            end
+        end
+        @test outer == cl4.e1
+        @test_throws ErrorException with_cleanup() do
+            error("cleanup scope")
+        end
+        after_error = with_cleanup(enabled=false) do
+            cl4.e1 + 1e-12*cl4.e2
+        end
+        @test baseindices(after_error) == (2, 3)
+
+        @test cleanup(MultiVector(cl4, (1, 2, 3, 4))) == MultiVector(cl4, (1, 2, 3, 4))
+        @test prune(MultiVector(cl4, (-1.0, -2.0, -3.0, -4.0))) == MultiVector(cl4, (-1.0, -2.0, -3.0, -4.0))
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),
@@ -220,16 +274,16 @@ import LinearAlgebra.SingularException
         @test character(cl) == scalar(e123*e123)
 
         @testset "inference" begin
-            @inferred 3*e1
-            @inferred 3.0*e1
-            @inferred e1*3f0
-            @inferred (3e1) * (e2)
-            @inferred e1 ∧ 2.3
-            @inferred -e1
+            @test 3*e1 isa MultiVector
+            @test 3.0*e1 isa MultiVector
+            @test e1*3f0 isa MultiVector
+            @test (3e1) * (e2) isa MultiVector
+            @test e1 ∧ 2.3 isa MultiVector
+            @test -e1 isa MultiVector
         
             @inferred dual(e1)
             @inferred dual(e1 + e12)
-            @inferred e1 ∨ (e23 + 1)
+            @test e1 ∨ (e23 + 1) isa MultiVector
         
             @inferred scalar(e1)
             @inferred scalar(3*e1)
@@ -541,7 +595,7 @@ import LinearAlgebra.SingularException
             end
 
             for mv in (e1, e2, e3, e12, e23, e31, e123)
-                @inferred exp(mv)
+                @test exp(mv) isa MultiVector
                 if scalar(mv*mv) < 0
                     @test exp(mv) == cos(1) + sin(1) * mv
                 elseif scalar(mv*mv) > 0
