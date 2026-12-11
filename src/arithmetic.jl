@@ -401,43 +401,9 @@ Calculates the anti-commutator ab+ba of two MultiVectors a and b.
 (×₊)(a::Real, b::Real) = a * b
 
 
-@generated function sandwichproduct(
-    a::MultiVector{CA,Ta},
-    b::MultiVector{CA,Tb},
-) where {CA,Ta,Tb}
-    # a * b * reverse(a)
-    d = dimension(CA)
-    acc = [NTuple{4,Int}[] for n = 1:d]
-    for (ka, base_a) in enumerate(baseindices(a)),
-        (kb, base_b) in enumerate(baseindices(b)),
-        (ka_rev, base_a_rev) in enumerate(baseindices(a))
-
-        leftbaseidx, leftcoeff = baseproduct(CA, base_a, base_b)
-        baseidx, rightcoeff = baseproduct(CA, leftbaseidx, base_a_rev)
-        coeff = leftcoeff * rightcoeff * basereverse(CA, base_a_rev)
-        if !iszero(coeff)
-            push!(acc[baseidx], (ka, kb, ka_rev, coeff))
-        end
-    end
-    BI = Tuple(findall(!isempty, acc))
-    K = length(BI)
-    T = promote_type(Ta, Tb)
-    if iszero(K)
-        return :(MultiVector(Algebra(a), zero($T)))
-    end
-    coeffs = (
-        Expr(
-            :call,
-            :+,
-            (
-                :($(tup[4]) * coefficients(a)[$(tup[1])] * coefficients(b)[$(tup[2])] * coefficients(a)[$(tup[3])]) for
-                tup in acc[n]
-            )...,
-        ) for n in BI
-    )
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
-end
+# Two geometric products compile in O(K²) code instead of the O(K³) of a fused
+# expansion, and benchmark as fast or faster at runtime.
+sandwichproduct(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * b * reverse(a)
 
 """
     a ≀ b
