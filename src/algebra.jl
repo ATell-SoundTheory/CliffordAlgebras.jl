@@ -376,10 +376,19 @@ function show(io::IO, ca::CliffordAlgebra)
     print(io, "Cl(", Np, ",", Nn, ",", Nz, ")")
 end
 
-# --- Internal fallback table renderer ---
-# This minimal renderer avoids a hard dependency on PrettyTables. A package
-# extension can provide a more specific method that delegates to PrettyTables.
+# --- Table rendering backends ---
+# The core package ships a minimal Unicode renderer so it does not depend on
+# PrettyTables. The PrettyTables package extension registers its own backend
+# at load time instead of overwriting methods (which breaks precompilation).
+abstract type _TableBackend end
+struct _FallbackTableBackend <: _TableBackend end
+
+const _TABLE_BACKEND = Ref{_TableBackend}(_FallbackTableBackend())
+
+_render_table(io::IO, table; kwargs...) = _render_table(_TABLE_BACKEND[], io, table; kwargs...)
+
 function _render_table(
+    ::_FallbackTableBackend,
     io::IO,
     table;
     show_row_number::Bool = false,

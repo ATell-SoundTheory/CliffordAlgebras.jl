@@ -1,4 +1,5 @@
 using CliffordAlgebras
+using PrettyTables
 using Test
 include("aqua.jl")
 
@@ -124,6 +125,32 @@ import LinearAlgebra.SingularException
         @test String(take!(io)) == "┌────┬────┐\n│ e1 │ +1 │\n│ e2 │ +1 │\n└────┴────┘\n"
         cayleytable(io, cl2)
         @test String(take!(io)) == "┌───────┬──────────────┬───────┐\n│  +1   │  +e1    +e2  │ +e1e2 │\n├───────┼──────────────┼───────┤\n│  +e1  │  +1    +e1e2 │  +e2  │\n│  +e2  │ -e1e2   +1   │  -e1  │\n├───────┼──────────────┼───────┤\n│ +e1e2 │  -e2    +e1  │  -1   │\n└───────┴──────────────┴───────┘\n"
+    end
+
+    @testset "table backends" begin
+        cl2 = CliffordAlgebra(2)
+        function render(backend, f)
+            io = IOBuffer()
+            previous = CliffordAlgebras._TABLE_BACKEND[]
+            CliffordAlgebras._TABLE_BACKEND[] = backend
+            try
+                f(io, cl2)
+            finally
+                CliffordAlgebras._TABLE_BACKEND[] = previous
+            end
+            String(take!(io))
+        end
+        backends = Any[CliffordAlgebras._FallbackTableBackend()]
+        if isdefined(Base, :get_extension)
+            ext = Base.get_extension(CliffordAlgebras, :CliffordAlgebrasPrettyTablesExt)
+            @test ext !== nothing
+            @test CliffordAlgebras._TABLE_BACKEND[] isa ext.PrettyTablesBackend
+            push!(backends, ext.PrettyTablesBackend())
+        end
+        for backend in backends
+            @test render(backend, signaturetable) == "┌────┬────┐\n│ e1 │ +1 │\n│ e2 │ +1 │\n└────┴────┘\n"
+            @test render(backend, cayleytable) == "┌───────┬──────────────┬───────┐\n│  +1   │  +e1    +e2  │ +e1e2 │\n├───────┼──────────────┼───────┤\n│  +e1  │  +1    +e1e2 │  +e2  │\n│  +e2  │ -e1e2   +1   │  -e1  │\n├───────┼──────────────┼───────┤\n│ +e1e2 │  -e2    +e1  │  -1   │\n└───────┴──────────────┴───────┘\n"
+        end
     end
 
     @testset "MultiVector" begin

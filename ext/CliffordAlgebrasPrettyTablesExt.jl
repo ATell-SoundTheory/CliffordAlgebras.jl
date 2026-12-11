@@ -3,8 +3,14 @@ module CliffordAlgebrasPrettyTablesExt
 using CliffordAlgebras
 import PrettyTables: pretty_table
 
-# Provide a method for the internal renderer that delegates to PrettyTables
+struct PrettyTablesBackend <: CliffordAlgebras._TableBackend end
+
+function __init__()
+    CliffordAlgebras._TABLE_BACKEND[] = PrettyTablesBackend()
+end
+
 function CliffordAlgebras._render_table(
+    ::PrettyTablesBackend,
     io::IO,
     table;
     show_row_number::Bool = false,

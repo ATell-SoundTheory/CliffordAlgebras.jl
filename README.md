@@ -17,7 +17,7 @@ CliffordAlgebras.jl uses compile time code generation, sparse multivector repres
 
 CliffordAlgebras provides a low level implementation that is common to all Clifford algebras. Functions that are specific to certain algebras can be added on top using the tools provided here.
 
-Optional integrations: PrettyTables is supported via a package extension. If PrettyTables is present in your environment, `cayleytable` and `signaturetable` use it for rendering; otherwise, a Unicode fallback renderer is used with the same layout tested in CI.
+Optional integrations: PrettyTables is supported via a package extension (Julia 1.9 and later). If PrettyTables is loaded, `cayleytable` and `signaturetable` use it for rendering; otherwise (including on Julia 1.6–1.8, which do not support extensions), a Unicode fallback renderer is used with the same layout tested in CI.
 
 ## Installation
 
