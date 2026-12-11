@@ -101,6 +101,13 @@ Tip: See “Typing Unicode operators” in the README for how to enter symbols l
 
 See also: the "Algebra Catalog" page for a table of predefined algebras, signatures, and base symbols, the new "Recipes" page for practical CGA/PGA snippets, and the "Cheat Sheet" for quick operator mappings and patterns.
 
+### Custom bases and metrics
+
+Multivectors can also be presented in non-orthogonal bases, such as the conformal null basis
+`e₀, e∞`, and algebras can be created directly from a symmetric metric with
+`CliffordAlgebra(G, names)`. Conversion is exact for rational bases and adds no runtime
+overhead; see the "Custom Bases and Metrics" page.
+
 ## Working with Multivectors
 
 ### Creating Multivectors
