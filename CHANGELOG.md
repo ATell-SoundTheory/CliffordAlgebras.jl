@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
+## Unreleased
+- Fix: `⋅` now extends `LinearAlgebra.⋅` (alias of `LinearAlgebra.dot`) instead of defining a separate function, so loading both packages no longer makes `⋅` ambiguous. For multivectors, `dot(a, b)` therefore also returns the fat dot product. The method `⋅(::Real, ::Real)` was removed; LinearAlgebra already provides it.
+
 ## 0.2.0 - 2026-12-11
 
 ### Breaking changes
