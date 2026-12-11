@@ -444,30 +444,25 @@ Return the conjugate of the MultiVector, i.e. reverse(grin(mv)).
 conj(mv::MultiVector) = reverse(grin(mv))
 
 
-function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
-    if all(iszero.(coefficients(m)))
+_display_number(x) = x
+_display_number(x::Rational) = isone(denominator(x)) ? numerator(x) : x
+
+# Prints the nonzero terms "±c×name" of a multivector, or 0 if all coefficients vanish.
+function _show_terms(io::IO, symbols, coeffs)
+    if all(iszero, coeffs)
         print(io, 0)
-    else
-        for k = 1:K
-            if !iszero(coefficients(m)[k])
-                bs = basesymbol(CA, BI[k])
-                if bs == Symbol(:𝟏)
-                    if coefficients(m)[k] < 0
-                        print(io, "-", -coefficients(m)[k])
-                    else
-                        print(io, "+", coefficients(m)[k])
-                    end
-                else
-                    if coefficients(m)[k] < 0
-                        print(io, "-", -coefficients(m)[k], "×", bs)
-                    else
-                        print(io, "+", coefficients(m)[k], "×", bs)
-                    end
-                end
-            end
-        end
-        print(io, " ∈ Cl", signature(CA))
+        return
     end
+    for (bs, c) in zip(symbols, coeffs)
+        iszero(c) && continue
+        print(io, c < 0 ? "-" : "+", _display_number(c < 0 ? -c : c))
+        bs == Symbol(:𝟏) || print(io, "×", bs)
+    end
+end
+
+function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
+    _show_terms(io, map(i -> basesymbol(CA, i), BI), coefficients(m))
+    iszero(m) || print(io, " ∈ Cl", signature(CA))
 end
 
 

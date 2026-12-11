@@ -258,6 +258,71 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "custom bases" begin
+        cga = CliffordAlgebra(:CGA3D)
+        b = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3,
+                       :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊)
+        e₀, e∞ = b.e₀, b.e∞
+        @test metric(b) == [1 0 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 0 -1; 0 0 0 -1 0]
+        @test e₀ ⋅ e∞ == -1 && iszero(e₀ * e₀) && iszero(e∞ * e∞)
+
+        # Conformal embedding with exact coefficients in the null basis
+        x = 1 * b.e1 + 2 * b.e2 + 3 * b.e3
+        X = @inferred x + (1//2) * (x ⋅ x) * e∞ + e₀
+        @test iszero(X * X)
+        @test coefficient(X, :e∞) === 7//1 && X.e₀ == 1 && X.e2 == 2
+        @test sprint(show, X) == "+1×e1+2×e2+3×e3+1×e₀+7×e∞ ∈ Cl(4,1,0)[e1,e2,e3,e₀,e∞]"
+
+        # Basis-aware pseudoscalar and dual (right complement)
+        I = pseudoscalar(b)
+        @test canonical(I) == -pseudoscalar(cga)
+        for s in 1:dimension(b)
+            f = basevector(b, s)
+            @test f ∧ dual(f) == I
+        end
+
+        # Coefficients round-trip exactly through the basis
+        y = sum((i // 3) * basevector(cga, i) for i in 1:dimension(cga))
+        by = b(y)
+        @test sum(c * basevector(b, i) for (i, c) in zip(baseindices(by), coefficients(by))) == y
+        @test vector(by)[baseindices(by)[1]] == coefficients(by)[1]
+
+        # Interoperability
+        @test e₀ + cga.e1 isa BasedMultiVector && e₀ + cga.e1 == cga.e1 + e₀
+        @test e∞ == cga.e₋ + cga.e₊ && isequal(e∞, cga.e₋ + cga.e₊) && hash(e∞) == hash(cga.e₋ + cga.e₊)
+        b2 = Basis(cga, (:a, :b, :c, :d, :f), [1 1 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 1 0; 0 0 0 0 1])
+        @test_throws ArgumentError e₀ * b2.a
+        @test b2(e₀) * b2.a == canonical(e₀) * canonical(b2.a)
+        @test b2(e₀) == e₀
+
+        # Type stability
+        @inferred e₀ * e∞
+        @inferred e₀ ≀ b.e1
+        @inferred dual(e₀ + b.e1)
+        @inferred e₀ ∨ b.e1
+        @inferred coefficients(e₀ + e∞)
+
+        # An identity basis reproduces the canonical dual, regressive product and pseudoscalar
+        cl3 = CliffordAlgebra(3)
+        id3 = Basis(cl3, (:a, :b, :c), [1 0 0; 0 1 0; 0 0 1])
+        u = 1 + 2cl3.e1 - cl3.e2 + 3cl3.e1e2 - cl3.e2e3 + 2cl3.e1e2e3
+        v = 2 - cl3.e3 + cl3.e3e1 + 4cl3.e2e3
+        @test canonical(dual(id3(u))) == dual(u)
+        @test canonical(id3(u) ∨ id3(v)) == u ∨ v
+        @test canonical(pseudoscalar(id3)) == pseudoscalar(cl3)
+
+        # Floating-point bases
+        fb = Basis(cl3, (:p, :q, :r), [1.0 0.5 0; 0 1 0; 0 0 2])
+        @test eltype(fb(u)) == Float64
+        @test sum(c * basevector(fb, i) for (i, c) in zip(baseindices(fb(u)), coefficients(fb(u)))) ≈ u
+
+        # Invalid bases
+        @test_throws ArgumentError Basis(cl3, (:a, :b, :c), [1 0 0; 2 0 0; 0 0 1])
+        @test_throws ArgumentError Basis(cl3, (:a, :b), [1 0; 0 1])
+        @test_throws ArgumentError Basis(cl3, :a => cl3.e1, :b => cl3.e2, :c => cl3.e1e2)
+        @test_throws ArgumentError Basis(cl3, (:a, :b, :ab), [1 0 0; 0 1 0; 0 0 1])
+    end
+
     @testset "exact rational division" begin
         cl2 = CliffordAlgebra(2)
         x = (cl2.e1 - 3 * cl2.e2) // 2
