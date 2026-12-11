@@ -14,31 +14,11 @@
 # Run from the repository root:
 #   julia --project=demos demos/apollonian_cga.jl
 
-using CliffordAlgebras
 using CairoMakie
+include(joinpath(@__DIR__, "cga2d.jl"))
 
 const OUT = joinpath(@__DIR__, "output")
 mkpath(OUT)
-
-const cga = CliffordAlgebra(:CGA2D)              # generators e1, e2, e₊, e₋
-const e1, e2 = cga.e1, cga.e2
-const e∞ = cga.e₋ + cga.e₊
-const e₀ = 0.5 * (cga.e₋ - cga.e₊)
-const I = pseudoscalar(cga)
-
-up(x, y) = x * e1 + y * e2 + 0.5 * (x^2 + y^2) * e∞ + e₀
-circle(cx, cy, r) = up(cx, cy) - 0.5 * r^2 * e∞
-
-# Center and radius of a circle vector S (normalized so that S ⋅ e∞ = -1).
-function center_radius(S)
-    λ = -scalar(S ⋅ e∞)
-    N = S / λ
-    (coefficient(N, :e1), coefficient(N, :e2)), sqrt(abs(scalar(N * N)))
-end
-normalize_circle(S) = S / -scalar(S ⋅ e∞)
-
-# The circle through three points: the dual of the outer product of their conformal points.
-circle_through(p, q, s) = Λᵏ(polarize(up(p...) ∧ up(q...) ∧ up(s...)), 1)
 
 # Initial configuration: an outer unit circle and three equal inner circles.
 r = 2sqrt(3) - 3
@@ -61,8 +41,7 @@ end
 D = map(1:4) do i
     others = filter(!=(i), 1:4)
     pts = [tangency(a, b) for (a, b) in ((others[1], others[2]), (others[1], others[3]), (others[2], others[3]))]
-    Di = circle_through(pts...)
-    Di / sqrt(abs(scalar(Di * Di)))             # unit scale keeps the sandwich well-conditioned
+    unitize(circle_through(pts...))             # unit scale keeps the sandwich well-conditioned
 end
 
 # Depth-first generation: apply every inversion except the one just used.
@@ -96,7 +75,7 @@ inner = circles[2:end]                          # circles[1] is the outer unit c
 shapes = [Circle(Point2f(c...), Float32(ρ)) for (c, ρ, _) in inner]
 curvature = [log(1 / ρ) for (_, ρ, _) in inner]
 poly!(ax, shapes; color = curvature, colormap = :plasma, strokecolor = :black, strokewidth = 0.3)
-lines!(ax, Circle(Point2f(0, 0), 1f0); color = :white, linewidth = 1.5)
+lines!(ax, [Point2f(cos(t), sin(t)) for t in range(0, 2π; length = 600)]; color = :white, linewidth = 1.5)
 limits!(ax, -1.02, 1.02, -1.02, 1.02)
 save(joinpath(OUT, "apollonian_gasket.png"), fig)
 println("saved ", joinpath(OUT, "apollonian_gasket.png"))

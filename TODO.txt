@@ -13,4 +13,5 @@ Demo / gallery ideas (graphical output, e.g. demos/ folder + docs Gallery page):
 - Other showpieces: PGA ray tracer (meet/join), rigid-body dynamics with motors (Dzhanibekov effect animation),
   STA Lorentz boosts / field of a moving charge, rotor interpolation vs Euler angles, robot-arm kinematics with motors.
 - Done (demos/): signature-trio Mandelbrot + Cl(2) signature morph, Newton fractals across signatures, CGA Apollonian gasket.
-- Next: Kleinian limit sets / 3D sphere packings, motor IFS, docs Gallery page.
+- Done: Schottky group limit set (CGA versors), PGA motor tree, docs Gallery page.
+- Next: 3D Apollonian sphere packing (CGA3D), PGA ray tracer, rigid-body dynamics animation, STA boosts.

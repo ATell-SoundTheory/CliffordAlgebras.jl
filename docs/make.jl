@@ -20,6 +20,7 @@ makedocs(
         "Algebra Catalog" => "algebras.md",
     "Recipes" => "recipes.md",
     "Cheat Sheet" => "cheatsheet.md",
+        "Gallery" => "gallery.md",
         "Performance Guide" => "performance.md",
         "FAQ & Tips" => "faq.md",
         "Developer Guide" => "developer.md",

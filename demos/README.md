@@ -24,3 +24,12 @@ julia --project=demos -t auto demos/signature_mandelbrot.jl
 | `signature_mandelbrot.jl` | The Mandelbrot iteration `z ↦ z² + c` in complex, hyperbolic and dual numbers, computed by the same function. A second part rotates a slice plane inside Cl(2), where `u(θ) = cos θ e1e2 + sin θ e1` has `u² = -cos 2θ`, and morphs the set continuously between the three signatures (still strip and MP4 animation). |
 | `newton_fractals.jl` | Newton's method for `z³ = 1` on the same rotating slice of Cl(2). The inverse uses the Clifford conjugate, `inv(w) = conj(w) / (w * conj(w))`, which fails exactly on the null cone: three basins for complex numbers, singular lines for dual numbers and a fractal plaid of null-cone preimages for hyperbolic numbers. |
 | `apollonian_cga.jl` | An Apollonian gasket generated purely with conformal geometric algebra in Cl(3,1): circles are vectors, the circle through three points is the dual of their outer product, and circle inversion is the sandwich product `D ≀ S`. |
+| `schottky_cga.jl` | The limit set of a Schottky group ("Indra's Pearls"): each Möbius generator is a versor `V = L * C` (a reflection after an inversion), applied by sandwiching and inverted by reversion. |
+| `motor_tree.jl` | A 3D fractal tree in PGA3D: every branch frame is the parent motor times a translator and two rotors, like a kinematic chain, and branches are sandwiches `M ≀ P` of a segment. |
+
+`cga2d.jl` contains the small set of conformal helpers (points, circles, lines) shared by the
+CGA demos.
+
+Stills of all demos are shown on the Gallery page of the documentation. To refresh them,
+re-run the demos and convert the images in `demos/output/` to the JPEGs in
+`docs/src/assets/gallery/` (e.g. with `sips -s format jpeg --resampleWidth 1500` on macOS).
