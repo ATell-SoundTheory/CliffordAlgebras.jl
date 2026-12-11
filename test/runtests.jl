@@ -194,6 +194,25 @@ import LinearAlgebra.SingularException
         @assert matrix(mva) * vector(mvb) == vector(mva*mvb)
     end
 
+    @testset "isequal and hash" begin
+        cl2 = CliffordAlgebra(2)
+        x = 1.0 * cl2.e1
+        y = x + 0.0 * cl2.e2
+        @test isequal(x, y) && hash(x) == hash(y)
+        @test get(Dict(x => :found), y, :missing) == :found
+        @test length(Set([x, y, 1 * cl2.e1])) == 1
+
+        nan = MultiVector(cl2, NaN)
+        @test isequal(nan, nan) && hash(nan) == hash(MultiVector(cl2, NaN))
+        @test !isequal(MultiVector(cl2, 0.0), MultiVector(cl2, -0.0))
+
+        s = MultiVector(cl2, 1)
+        @test isequal(s, 1) && isequal(1.0, s) && hash(s) == hash(1)
+        @test get(Dict(s => :found), 1, :missing) == :found
+        @test !isequal(CliffordAlgebra(3).e1, CliffordAlgebra(2).e1)
+        @test !isequal(x, 2.0 * cl2.e1)
+    end
+
     @testset "exp with overlapping non-commuting groups" begin
         cl4 = CliffordAlgebra(4)
         x = 0.1*cl4.e4 + 0.2*cl4.e1e3 + 0.3*cl4.e2e3 + 0.4*cl4.e4e2

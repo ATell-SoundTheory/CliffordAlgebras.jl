@@ -101,24 +101,41 @@ end
 """
     isequal(a::MultiVector, b::MultiVector)
 
-Identity-based equality for hashing/Set/Dict usage. Requires same algebra type and
-bitwise-equivalent sparse structure and coefficients. For approximate comparison, use `isapprox`.
+Equality for hashing/Set/Dict usage. Requires the same algebra type and `isequal`
+coefficients for every basis element; basis elements absent from the sparse
+representation are treated as zero. Like `isequal` for numbers, `NaN` is equal to itself
+and `-0.0` differs from `0.0`. A MultiVector with only a scalar part is `isequal` to that
+real number. For approximate comparison, use `isapprox`.
 """
-function isequal(a::MultiVector{CA}, b::MultiVector{CB}) where {CA,CB}
-    CA === CB || return false
-    baseindices(a) == baseindices(b) || return false
-    coefficients(a) == coefficients(b)
+function isequal(a::MultiVector{CA}, b::MultiVector{CA}) where {CA}
+    for i in union(baseindices(a), baseindices(b))
+        isequal(coefficient(a, i), coefficient(b, i)) || return false
+    end
+    true
 end
+isequal(::MultiVector, ::MultiVector) = false
+isequal(a::MultiVector{CA}, b::Real) where {CA} = isequal(a, MultiVector(CA, b))
+isequal(a::Real, b::MultiVector) = isequal(b, a)
+
+const _multivector_hash_seed = UInt === UInt64 ? 0x6d3c1f0e2a9b4c57 : 0x2a9b4c57
 
 """
     hash(mv::MultiVector, h::UInt)
 
-Combine algebra type, base indices, and coefficients into the hash.
+Hash consistent with `isequal`: coefficients that are `isequal` to zero are ignored,
+and a MultiVector with only a scalar part hashes like that scalar.
 """
-function hash(mv::MultiVector, h::UInt)
-    h = hash(Algebra(mv), h)
-    h = hash(baseindices(mv), h)
-    hash(coefficients(mv), h)
+function hash(mv::MultiVector{CA,T,BI}, h::UInt) where {CA,T,BI}
+    c = coefficients(mv)
+    isscalar = all(k -> BI[k] == 1 || isequal(c[k], zero(T)), eachindex(c))
+    isscalar && return hash(scalar(mv), h)
+    h = hash(CA, hash(_multivector_hash_seed, h))
+    for k in eachindex(c)
+        if !isequal(c[k], zero(T))
+            h = hash(c[k], hash(BI[k], h))
+        end
+    end
+    h
 end
 
 
