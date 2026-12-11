@@ -428,18 +428,55 @@ Calculates the anti-commutator ab+ba of two MultiVectors a and b.
 (×₊)(a::Real, b::Real) = a * b
 
 
+# Basis indices of r = a * b * reverse(a) that can be nonzero. Since
+# reverse(a * b * reverse(a)) == a * reverse(b) * reverse(a), r has the same definite
+# reversion sign as b whenever b has one, for any a. If a and b also have definite grade
+# parity, r has the parity of b. All other components cancel exactly.
+function _sandwich_indices(@nospecialize(R::Type), @nospecialize(A::Type), @nospecialize(Bt::Type))
+    B = _basis(Algebra(R))::_Basis
+    keep = collect(Int, baseindices(R))
+    revsign = unique(_basereverse(B, i) for i in baseindices(Bt))
+    if length(revsign) == 1
+        filter!(i -> _basereverse(B, i) == revsign[1], keep)
+    end
+    parity_a = unique(isodd(_basegrade(B, i)) for i in baseindices(A))
+    parity_b = unique(isodd(_basegrade(B, i)) for i in baseindices(Bt))
+    if length(parity_a) == 1 && length(parity_b) == 1
+        filter!(i -> isodd(_basegrade(B, i)) == parity_b[1], keep)
+    end
+    keep
+end
+
+@generated function _sandwich_project(r::MultiVector{CA,T}, a::MultiVector, b::MultiVector) where {CA,T}
+    keep = _sandwich_indices(r, a, b)
+    if isempty(keep)
+        return Expr(:block, Expr(:meta, :inline), :(MultiVector($CA, zero($T))))
+    end
+    bi = baseindices(r)
+    coeffs = [:(coefficients(r)[$(findfirst(isequal(i), bi))]) for i in keep]
+    K = length(keep)
+    BI = Tuple(keep)
+    Expr(:block, Expr(:meta, :inline), :(MultiVector{$CA,$T,$BI,$K}(($(coeffs...),))))
+end
+
 # Two geometric products compile in O(K²) code instead of the O(K³) of a fused
-# expansion, and benchmark as fast or faster at runtime.
-@inline sandwichproduct(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * b * reverse(a)
+# expansion; components that cancel by symmetry are then dropped structurally.
+@inline sandwichproduct(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} =
+    _sandwich_project(a * b * reverse(a), a, b)
 
 """
     a ≀ b
 
 Calculates the sandwich product `a*b*reverse(a)` for two MultiVectors a and b.
+
+Components that vanish by symmetry are omitted from the result: if all components of `b`
+have the same sign under reversal, so does the result, and if `a` and `b` each contain only
+even or only odd grades, the result has the parity of `b`. For example, a rotor applied to
+a vector yields a pure vector rather than a vector plus a (numerically zero) trivector.
 """
 @inline (≀)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = sandwichproduct(a, b)
 (≀)(a::Real, b::MultiVector{CA}) where {CA} = a^2 * b
-(≀)(a::MultiVector{CA}, b::Real) where {CA} = b * a *reverse(a)
+(≀)(a::MultiVector{CA}, b::Real) where {CA} = sandwichproduct(a, MultiVector(CA, b))
 (≀)(a::Real, b::Real) = a^2 * b
 
 

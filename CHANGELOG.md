@@ -24,6 +24,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Fix: generator helpers for `exp` and `==` were defined after the generated functions that call them, which fails when those functions are first used during precompilation.
 - CI: the benchmark smoke job now fails on gross performance regressions (first-call compile time of large products, runtime of common operations, and allocations in products) instead of only printing timings.
 - Performance: products with up to 128 terms and the operator wrappers are inlined, so the compiler can skip coefficients the caller never uses. For example `scalar(a*b*c)` on dense Cl(3) multivectors takes 11 ns instead of 22 ns, and typical rotor, motor and conformal versor operations get 1.1–1.9× faster.
+- Feature: `a ≀ b` omits components that vanish by symmetry (reversion sign and grade parity), for any `a`. A rotor applied to a vector now returns a pure vector, a PGA motor applied to a point a pure trivector, and a CGA even element applied to a vector 6 instead of 16 terms. Results are smaller and downstream operations faster; e.g. PGA `(M1*M2) ≀ P` 18 ns → 14 ns.
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.

@@ -283,6 +283,30 @@ import LinearAlgebra.SingularException
         @test mingrade(z) == (z, 0)
     end
 
+    @testset "sandwich drops symmetric zeros" begin
+        for ca in (CliffordAlgebra(3), CliffordAlgebra(:PGA3D), CliffordAlgebra(:CGA3D), CliffordAlgebra(:STA))
+            d = dimension(ca)
+            gr(i) = length(CliffordAlgebras.basetable(ca)[i])
+            X = sum(sin(i) * basevector(ca, i) for i in 1:d if iseven(gr(i)))
+            v = sum(cos(i) * basevector(ca, i) for i in 1:d if gr(i) == 1)
+            for b in (v, dual(v))
+                r = @inferred X ≀ b
+                @test vector(r) ≈ vector(X * b * reverse(X))
+                g = gr(baseindices(b)[1])
+                @test all(iseven(gr(i) ÷ 2) == iseven(g ÷ 2) && iseven(gr(i)) == iseven(g) for i in baseindices(r))
+                @test length(baseindices(r)) < length(baseindices(X * b * reverse(X)))
+            end
+            # Mixed parity: only the reversion symmetry applies.
+            mixed = X + v
+            r = mixed ≀ v
+            @test vector(r) ≈ vector(mixed * v * reverse(mixed))
+            @test all(iseven(gr(i) ÷ 2) for i in baseindices(r))
+        end
+        cl3 = CliffordAlgebra(3)
+        R = exp(0.3 * cl3.e1e2)
+        @test R ≀ 2.0 ≈ 2.0
+    end
+
     @testset "table-driven large products" begin
         cl6 = CliffordAlgebra(6)
         f = sum(sin(i) * basevector(cl6, i) for i in 1:dimension(cl6))
