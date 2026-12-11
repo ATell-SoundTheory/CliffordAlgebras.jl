@@ -358,7 +358,7 @@ function generatesymprod(
         ) for n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector(Algebra(a), $BI, $coeffsexpr))
+    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
 end
 
 
@@ -607,7 +607,8 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
             if iszero(c)
                 throw(SingularException(1))
             end
-            MultiVector(Algebra(mv), $BI, ($rc * inv(c),))
+            v = $rc * inv(c)
+            MultiVector{$(Algebra(mv)),typeof(v),$BI,1}((v,))
         end
     end
     if all(isone, reversesigns) || all(s -> isone(-s), reversesigns)
@@ -691,7 +692,7 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     K = length(BIsa)
     coeffexpr = Expr(:call, Expr(:curly, :NTuple, K, T), Expr(:call, :tuple, coeffexpr...))
     quote
-        @inbounds reverse(mv) * inv(MultiVector(Algebra(mv), $BIsa, $coeffexpr))
+        @inbounds reverse(mv) * inv(MultiVector{$(Algebra(mv)),$T,$BIsa,$K}($coeffexpr))
     end
 end
 

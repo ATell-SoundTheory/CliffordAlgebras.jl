@@ -251,6 +251,19 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "sparse constructor validation" begin
+        cl2 = CliffordAlgebra(2)
+        CA = typeof(cl2)
+        mv = MultiVector(CA, (2, 1), (3, 4))
+        @test baseindices(mv) == (1, 2)
+        @test scalar(mv) == coefficient(mv, 1) == 4
+        @test vector(mv) == [4, 3, 0, 0]
+        @test_throws ArgumentError MultiVector(CA, (2, 2), (3, 4))
+        @test_throws ArgumentError MultiVector(CA, (0,), (1,))
+        @test_throws ArgumentError MultiVector(CA, (5,), (1,))
+        @test_throws ArgumentError basevector(cl2, 99)
+    end
+
     @testset "magnitude thresholds" begin
         cl2 = CliffordAlgebra(2)
         x = -100.0 * cl2.e1 + 1e-10 * cl2.e2

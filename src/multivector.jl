@@ -15,15 +15,30 @@ Coefficients are stored using a sparse coding, and only the coefficients of the 
 struct MultiVector{CA,T,BI,K}
     c::NTuple{K,T}
 end
+
+"""
+    MultiVector(::Type{<:CliffordAlgebra}, BI::NTuple{K,Integer}, c::NTuple{K,Real})
+
+Creates a sparse MultiVector with coefficients `c` for the basis indices `BI`.
+Indices must be unique and lie within `1:dimension(CA)`; they are sorted if necessary,
+with the coefficients permuted accordingly.
+"""
 function MultiVector(
     ::Type{CA},
     BI::NTuple{K,<:Integer},
     c::NTuple{K,<:Real},
 ) where {CA<:CliffordAlgebra,K}
     @assert K > 0
-    #@assert issorted(BI) && allunique(BI)
+    d = dimension(CA)
+    all(i -> 1 <= i <= d, BI) || throw(ArgumentError("Basis indices must lie in 1:$d, got $BI."))
+    allunique(BI) || throw(ArgumentError("Basis indices must be unique, got $BI."))
     Tc = eltype(c)
-    MultiVector{CA,Tc,convert(NTuple{K,Int}, BI),K}(c)
+    if issorted(BI)
+        MultiVector{CA,Tc,convert(NTuple{K,Int}, BI),K}(c)
+    else
+        p = sortperm(collect(BI))
+        MultiVector{CA,Tc,convert(NTuple{K,Int}, BI[p]),K}(convert(NTuple{K,Tc}, c[p]))
+    end
 end
 
 """
