@@ -637,8 +637,8 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
                 ma = $ma
                 id = $id
                 cinv = ma \ id
-                if all(isapprox.(ma * cinv - id, zero($T); atol = 1e-8))
-                    prune(MultiVector(Algebra(mv), $BIinv, Tuple(cinv)))
+                if _inverse_residual_ok(ma, cinv, id)
+                    MultiVector{$(Algebra(mv)), eltype(cinv), $BIinv, $(length(BIinv))}(Tuple(cinv))
                 else
                     throw(SingularException(2))
                 end
@@ -662,8 +662,8 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
                 ma = sparse(rows, cols, vals, $rowcount, $colcount)
                 id = sparsevec([1],[one($iT)],$rowcount)
                 cinv = Array(ma) \ Array(id)
-                if all(isapprox.(ma * cinv - id, zero($iT); atol = 1e-8))
-                    prune(MultiVector(Algebra(mv), $BIinv, Tuple(cinv)))
+                if _inverse_residual_ok(ma, cinv, id)
+                    MultiVector{$(Algebra(mv)), eltype(cinv), $BIinv, $colcount}(NTuple{$colcount, eltype(cinv)}(cinv))
                 else
                     throw(SingularException(3))
                 end
@@ -690,6 +690,12 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     quote
         @inbounds reverse(mv) * inv(MultiVector(Algebra(mv), $BIsa, $coeffexpr))
     end
+end
+
+function _inverse_residual_ok(ma, cinv, id)
+    all(isfinite, cinv) || return false
+    Tf = float(real(eltype(cinv)))
+    norm(ma * cinv - id) <= sqrt(eps(Tf)) * (norm(ma) * norm(cinv) + 1)
 end
 
 function inv_fallback(mv::MultiVector)

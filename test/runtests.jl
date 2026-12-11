@@ -213,6 +213,20 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "inv preserves small coefficients" begin
+        cl2 = CliffordAlgebra(2)
+        x = 1.0 + 1e-10 * cl2.e1
+        y = @inferred inv(x)
+        @test coefficient(y, :e1) ≈ -1e-10
+        @test maximum(abs, vector(x * y) - vector(one(x))) < 1e-15
+
+        cl4 = CliffordAlgebra(4)
+        z = 1.0 + 0.5*cl4.e1 + 0.25*cl4.e2e3 + 0.1*cl4.e1e2e3e4
+        w = @inferred inv(z)
+        @test maximum(abs, vector(z * w) - vector(one(z))) < 1e-14
+        @test_throws SingularException inv(1.0 + cl4.e1)
+    end
+
     @testset "exp with overlapping non-commuting groups" begin
         cl4 = CliffordAlgebra(4)
         x = 0.1*cl4.e4 + 0.2*cl4.e1e3 + 0.3*cl4.e2e3 + 0.4*cl4.e4e2
