@@ -323,6 +323,32 @@ import LinearAlgebra.SingularException
         @test_throws ArgumentError Basis(cl3, (:a, :b, :ab), [1 0 0; 0 1 0; 0 0 1])
     end
 
+    @testset "algebras from a metric" begin
+        G = [1 0 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 0 -1; 0 0 0 -1 0]
+        b = CliffordAlgebra(G, (:e1, :e2, :e3, :e₀, :e∞))
+        @test b isa Basis && signature(b) == (4, 1, 0)
+        @test metric(b) == G
+        @test b.e₀ ⋅ b.e∞ == -1 && iszero(b.e∞ * b.e∞)
+        x = 2 * b.e1 - b.e3
+        X = x + (1//2) * (x ⋅ x) * b.e∞ + b.e₀
+        @test iszero(X * X)
+
+        for M in ([1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 0], [0 1; 1 0], [2 0; 0 2], [0 1; 1 3],
+                  [1//4 0; 0 -9], [1 0 0 0; 0 -1 0 0; 0 0 -1 0; 0 0 0 -1], [2 1 0; 1 2 1; 0 1 2])
+            bm = CliffordAlgebra(M)
+            @test metric(bm) == M
+            @test all(eltype(r) <: Rational for r in CliffordAlgebras._matrixparam(typeof(bm)))
+        end
+        @test signature(CliffordAlgebra([1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 0])) == (3, 0, 1)
+
+        bf = @test_logs (:warn, r"not rationally congruent") CliffordAlgebra([2 0; 0 3])
+        @test metric(bf) ≈ [2 0; 0 3]
+        @test metric(CliffordAlgebra([1.0 0.3; 0.3 -2.0])) ≈ [1.0 0.3; 0.3 -2.0]
+
+        @test_throws ArgumentError CliffordAlgebra([1 2; 0 1])
+        @test_throws ArgumentError CliffordAlgebra([1 0; 0 1], (:a,))
+    end
+
     @testset "exact rational division" begin
         cl2 = CliffordAlgebra(2)
         x = (cl2.e1 - 3 * cl2.e2) // 2

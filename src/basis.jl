@@ -422,3 +422,137 @@ end
 isequal(a::BasedMultiVector, b::BasedMultiVector) = isequal(_mv(a), _mv(b))
 Base.isapprox(a::BasedMultiVector, b::BasedMultiVector; kw...) = isapprox(_mv(a), _mv(b); kw...)
 hash(x::BasedMultiVector, h::UInt) = hash(_mv(x), h)
+
+# ---------------------------------------------------------------------------------------
+# Algebras from a user metric
+
+_is_rational_square(q::Rational) = q >= 0 && isqrt(numerator(q))^2 == numerator(q) && isqrt(denominator(q))^2 == denominator(q)
+_rational_sqrt(q::Rational) = isqrt(numerator(q)) // isqrt(denominator(q))
+
+# Finds vectors u_k (rows of U, in coordinates of the original basis) with u_k ⋅ u_l = 0 for
+# k ≠ l and u_k ⋅ u_k = squares[k] ∈ {1, -1, 0}, using exact arithmetic when possible.
+# Returns nothing if no exact solution was found.
+function _diagonalize_metric(G::AbstractMatrix{W}, exact::Bool) where {W}
+    n = size(G, 1)
+    g(u, v) = dot(u, G * v)
+    tol = exact ? zero(W) : 1e-12 * max(one(W), maximum(abs, G))
+    isnull(q) = abs(q) <= tol
+    rem = [W[i == j for j in 1:n] for i in 1:n]
+    out = Tuple{Vector{W},Int}[]
+    function take!(u, sq)
+        push!(out, (u, sq))
+        if sq != 0
+            for k in eachindex(rem)
+                rem[k] = rem[k] - (g(rem[k], u) / sq) * u
+            end
+        end
+    end
+    while !isempty(rem)
+        # A vector whose norm can be normalized to ±1.
+        i = findfirst(v -> (q = g(v, v); !isnull(q) && (!exact || _is_rational_square(abs(q)))), rem)
+        if exact && i === nothing
+            # A null vector paired with a non-orthogonal vector gives an exact (+1, -1) pair.
+            pair = nothing
+            for a in eachindex(rem), c in eachindex(rem)
+                a != c && isnull(g(rem[a], rem[a])) && !isnull(g(rem[a], rem[c])) && (pair = (a, c); break)
+            end
+            if pair !== nothing
+                x, y = rem[pair[1]], rem[pair[2]]
+                c, qy = g(x, y), g(y, y)
+                u = y + ((1 - qy) / (2c)) * x
+                w = y + ((-1 - qy) / (2c)) * x
+                deleteat!(rem, sort([pair...]))
+                take!(u, 1)
+                take!(w, -1)
+                continue
+            end
+        end
+        if i === nothing
+            # Null vectors orthogonal to everything remaining span the radical.
+            r = findfirst(v -> all(w -> isnull(g(v, w)), rem), rem)
+            if r !== nothing
+                push!(out, (popat!(rem, r), 0))
+                continue
+            end
+            exact || return nothing
+            # Try small rational combinations with a square norm.
+            found = false
+            for a in eachindex(rem), c in eachindex(rem), t in (1, -1, 2, -2, 1//2, -1//2, 3, -3, 1//3, -1//3)
+                a == c && continue
+                v = rem[a] + t * rem[c]
+                q = g(v, v)
+                if !iszero(q) && _is_rational_square(abs(q))
+                    rem[a] = v
+                    found = true
+                    break
+                end
+            end
+            found && continue
+            return nothing
+        end
+        v = popat!(rem, i)
+        q = g(v, v)
+        if !exact && isnull(q)
+            # Floating point: split a null vector using its largest partner.
+            c = argmax(map(w -> abs(g(v, w)), rem))
+            y = popat!(rem, c)
+            cc, qy = g(v, y), g(y, y)
+            take!(y + ((1 - qy) / (2cc)) * v, 1)
+            take!(y + ((-1 - qy) / (2cc)) * v, -1)
+            continue
+        end
+        s = exact ? _rational_sqrt(abs(q)) : sqrt(abs(q))
+        take!(v / s, q > 0 ? 1 : -1)
+    end
+    out
+end
+
+"""
+    CliffordAlgebra(G::AbstractMatrix, names::NTuple{N,Symbol} = (:e1, …, :eN))
+
+Creates the Clifford algebra of the symmetric bilinear form with Gram matrix `G` and returns
+it as a [`Basis`](@ref) whose basis vectors `names[i]` satisfy `names[i] ⋅ names[j] == G[i,j]`.
+Computations take place in the canonical orthonormal algebra `Cl(p,q,r)` given by the
+inertia of `G`, whose generators are named `γ1, γ2, …`.
+
+Integer and rational metrics are diagonalized exactly whenever the metric is rationally
+congruent to a diagonal form with entries ±1 and 0 (for example all metrics built from
+orthonormal and null vectors, such as the conformal metric). Otherwise, and for
+floating-point metrics, a floating-point change of basis is used.
+
+```julia
+b = CliffordAlgebra([1 0 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 0 -1; 0 0 0 -1 0], (:e1, :e2, :e3, :e₀, :e∞))
+b.e₀ ⋅ b.e∞   # -1
+```
+"""
+function CliffordAlgebra(G::AbstractMatrix, names::NTuple{N,Symbol} = ntuple(i -> Symbol(:e, i), size(G, 1))) where {N}
+    n = size(G, 1)
+    size(G) == (n, n) && n == N || throw(ArgumentError("The metric must be $N×$N to match the $N basis names."))
+    exact = all(x -> x isa Union{Integer,Rational}, G)
+    if exact
+        Gx = Rational{BigInt}.(G)
+        Gx == transpose(Gx) || throw(ArgumentError("The metric must be symmetric."))
+        out = _diagonalize_metric(Gx, true)
+        if out === nothing
+            @warn "The metric is not rationally congruent to a diagonal form with entries ±1 and 0; using a floating-point change of basis."
+            exact = false
+        end
+    end
+    if !exact
+        Gf = Float64.(G)
+        isapprox(Gf, transpose(Gf)) || throw(ArgumentError("The metric must be symmetric."))
+        out = _diagonalize_metric((Gf + transpose(Gf)) / 2, false)
+    end
+    order_key(sq) = sq == 1 ? 1 : sq == -1 ? 2 : 3
+    sort!(out; by = x -> order_key(x[2]))
+    p = count(x -> x[2] == 1, out)
+    q = count(x -> x[2] == -1, out)
+    U = reduce(vcat, map(x -> permutedims(x[1]), out))
+    A = inv(U)
+    ca = CliffordAlgebra(p, q, n - p - q, ntuple(i -> Symbol(:γ, i), n))
+    b = Basis(ca, names, exact ? A : Float64.(A))
+    Gb = metric(b)
+    (exact ? Gb == G : isapprox(Gb, G; atol = 1e-10 * max(1, maximum(abs, G)))) ||
+        error("Internal error: the constructed basis does not reproduce the metric.")
+    b
+end
