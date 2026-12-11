@@ -15,6 +15,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Fix: the general-case `exp` now uses scaling and squaring with an adaptive Taylor series in the coefficients' own floating-point type, giving full precision for `BigFloat` and preserving `Float32`.
 - Fix: `inv` crashed with a `MethodError` for some multivectors in degenerate algebras (e.g. PGA motors).
 - Performance: `≀` (sandwich product) is computed as two geometric products instead of a fused O(K³) generated expansion. First-call compile time for a dense Cl(6) sandwich drops from ~380 s to ~3 s, and runtime is equal or faster (590× faster for dense CGA even ≀ vector).
+- Performance/Breaking (internal type): `CliffordAlgebra` no longer carries the basis table as a fifth type parameter (`CliffordAlgebra{Np,Nn,Nz,S}`); the table is a per-type compile-time constant. Type names are much shorter and the test suite runs ~40% faster.
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.

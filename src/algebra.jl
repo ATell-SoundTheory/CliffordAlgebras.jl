@@ -61,7 +61,7 @@ end
 Singleton instance of the type CliffordAlgebra that describes a geometric algebra with the signature (Npos,Nneg,Nzero), base symbols S.
 The base symbols are in order of the signature.
 """
-struct CliffordAlgebra{Np,Nn,Nz,S,BT}
+struct CliffordAlgebra{Np,Nn,Nz,S}
     function CliffordAlgebra(
         Npos::Integer,
         Nneg::Integer,
@@ -73,8 +73,7 @@ struct CliffordAlgebra{Np,Nn,Nz,S,BT}
         Nzero = Int(Nzero)
         @assert Npos >= 0 && Nneg >= 0 && Nzero >=0 "Algebra signature must be non-negative."
         @assert Npos + Nneg + Nzero == N "Base symbol count must match signature."
-        BT = adaptbasefordual(enumeratebase(Int(N)))
-        new{Npos,Nneg,Nzero,BaseSymbols,BT}()
+        new{Npos,Nneg,Nzero,BaseSymbols}()
     end
 end
 
@@ -185,7 +184,12 @@ basesymbols(ca::CliffordAlgebra) = basesymbols(typeof(ca))
 
 Returns the internal basis table of the algebra.
 """
-basetable(::Type{<:CliffordAlgebra{Np,Nn,Nz,S,BT}}) where {Np,Nn,Nz,S,BT} = BT
+# The table depends only on the order. Generating it per type embeds it as a
+# compile-time constant without storing it in the type itself.
+@generated function basetable(::Type{CA}) where {CA<:CliffordAlgebra}
+    bt = adaptbasefordual(enumeratebase(order(CA)))
+    :($bt)
+end
 basetable(ca::CliffordAlgebra) = basetable(typeof(ca))
 
 """
@@ -195,9 +199,9 @@ basetable(ca::CliffordAlgebra) = basetable(typeof(ca))
 Returns the internal multiplication table of the geometric product of the algebra.
 Multiplication tables are cached per algebra type to avoid recomputation.
 """
-function multtable(::Type{CA}) where {Np,Nn,Nz,S,BT, CA<:CliffordAlgebra{Np,Nn,Nz,S,BT}}
+function multtable(::Type{CA}) where {Np,Nn,Nz,CA<:CliffordAlgebra{Np,Nn,Nz}}
     get!(_multtable_cache, CA) do
-        multiplicationtable(Np, Nn, Nz, BT)
+        multiplicationtable(Np, Nn, Nz, basetable(CA))
     end
 end
 multtable(ca::CliffordAlgebra) = multtable(typeof(ca))
@@ -208,7 +212,7 @@ multtable(ca::CliffordAlgebra) = multtable(typeof(ca))
 
 Returns a tuple holding the basis index and the scalar coefficient of the geometric product of the two basis vectors with indices nleft and nright.
 """
-baseproduct(::Type{CliffordAlgebra{Np,Nn,Nz,S,BT}}, nleft::Integer, nright::Integer) where {Np,Nn,Nz,S,BT} = basevectorproduct(Np, Nn, BT, nleft, nright)
+baseproduct(CA::Type{<:CliffordAlgebra{Np,Nn}}, nleft::Integer, nright::Integer) where {Np,Nn} = basevectorproduct(Np, Nn, basetable(CA), nleft, nright)
 baseproduct(ca::CliffordAlgebra, nleft::Integer, nright::Integer) = baseproduct(typeof(ca), nleft, nright)
 
 """
