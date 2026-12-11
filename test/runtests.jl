@@ -258,6 +258,14 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "exact rational division" begin
+        cl2 = CliffordAlgebra(2)
+        x = (cl2.e1 - 3 * cl2.e2) // 2
+        @test x isa AbstractMultiVector
+        @test eltype(x) == Rational{Int}
+        @test coefficient(x, :e2) == -3//2
+    end
+
     @testset "sparse constructor validation" begin
         cl2 = CliffordAlgebra(2)
         CA = typeof(cl2)

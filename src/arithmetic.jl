@@ -1,6 +1,6 @@
 # MultiVector arithmetic for CliffordAlgebras.jl
 
-import Base.+, Base.-, Base.*, Base./, Base.\
+import Base.+, Base.-, Base.*, Base./, Base.\, Base.//
 import Base.inv, Base.adjoint, Base.exp
 using LinearAlgebra
 import LinearAlgebra: norm
@@ -239,6 +239,14 @@ end
 @inline function mul_with_scalar(s::Real,mv::MultiVector)
     map_coefficients(x->s*x,mv)
 end
+
+"""
+    a // b
+
+Divides the coefficients of the MultiVector `a` by `b` using exact rational division, e.g.
+`(cl.e1 - cl.e2) // 2` has `Rational` coefficients. Requires integer or rational coefficients.
+"""
+(//)(a::MultiVector, b::Union{Integer,Rational}) = map_coefficients(x -> x // b, a)
 
 """
     a ∧ b

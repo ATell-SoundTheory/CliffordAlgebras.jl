@@ -5,7 +5,7 @@ export order, signature, dimension, character
 export basesymbol, show, show_multivector
 export cayleytable, signaturetable
 
-export MultiVector
+export AbstractMultiVector, MultiVector
 export zero, iszero, one, isone
 export ==, algebra, eltype, isapprox
 export baseindices, coefficients, coefficient
