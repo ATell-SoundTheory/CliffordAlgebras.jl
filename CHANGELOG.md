@@ -22,6 +22,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Performance: products with more than 1024 coefficient pairs are evaluated by a loop over a precomputed index table instead of a fully unrolled expression. A dense Cl(6) product now compiles in ~0.1 s instead of ~1.8 s and runs ~20× faster (5 µs instead of 102 µs).
 - Performance: PrecompileTools is now a regular dependency and the precompile workload covers common operations in Cl(3), PGA3D and CGA3D. Previously the workload lived in an extension that only ran when PrecompileTools happened to be loaded. Time to first result for a typical script drops from ~3.8 s to ~1.1 s, including algebras outside the workload.
 - Fix: generator helpers for `exp` and `==` were defined after the generated functions that call them, which fails when those functions are first used during precompilation.
+- CI: the benchmark smoke job now fails on gross performance regressions (first-call compile time of large products, runtime of common operations, and allocations in products) instead of only printing timings.
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.
