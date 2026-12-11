@@ -250,7 +250,7 @@ Returns a new MultiVector with all basis vectors removed from the sparse basis w
 This function is not type stable, because the return type depends on the sparse basis.
 """
 function prune(mv::MultiVector; rtol = 1e-8)
-    threshold = rtol * abs(maximum(coefficients(mv)))
+    threshold = rtol * maximum(abs, coefficients(mv))
     selector = findall(c -> abs(c) > threshold, coefficients(mv))
     if isempty(selector)
         zero(mv)
@@ -304,27 +304,28 @@ end
     maxgrade(::MultiVector ; rtol = 1e-8)
 
 Projects the MultiVector onto the subspace of the largest grade with non-vanishing norm.
-Returns a tuple of the resulting multivector and its grade.
+Coefficients whose magnitude is at most `rtol` times the largest coefficient magnitude are ignored.
+Returns a tuple of the resulting multivector and its grade; a zero MultiVector yields `(zero(mv), 0)`.
 """
-function maxgrade(mv::MultiVector ; rtol = 1e-8)
-    ca = algebra(mv)
-    threshold = rtol * abs(maximum(coefficients(mv)))
-    kmax = maximum(basegrade(ca, i) for (i,c) in zip(baseindices(mv), coefficients(mv)) if abs(c) > threshold)
-    grade(mv, kmax), kmax
-end
+maxgrade(mv::MultiVector; rtol = 1e-8) = _extremalgrade(maximum, mv, rtol)
 
 
 """
     mingrade(::MultiVector ; rtol = 1e-8)
 
-Projects the MultiVector onto the subspace of the largest grade with non-vanishing norm. 
-Returns a tuple of the resulting multivector and its grade.
+Projects the MultiVector onto the subspace of the smallest grade with non-vanishing norm.
+Coefficients whose magnitude is at most `rtol` times the largest coefficient magnitude are ignored.
+Returns a tuple of the resulting multivector and its grade; a zero MultiVector yields `(zero(mv), 0)`.
 """
-function mingrade(mv::MultiVector ; rtol = 1e-8)
+mingrade(mv::MultiVector; rtol = 1e-8) = _extremalgrade(minimum, mv, rtol)
+
+function _extremalgrade(reducer, mv::MultiVector, rtol)
     ca = algebra(mv)
-    threshold = rtol * abs(maximum(coefficients(mv)))
-    kmax = minimum(basegrade(ca, i) for (i,c) in zip(baseindices(mv), coefficients(mv)) if abs(c) > threshold)
-    grade(mv, kmax), kmax
+    threshold = rtol * maximum(abs, coefficients(mv))
+    grades = [basegrade(ca, i) for (i, c) in zip(baseindices(mv), coefficients(mv)) if abs(c) > threshold]
+    isempty(grades) && return zero(mv), 0
+    k = reducer(grades)
+    grade(mv, k), k
 end
 
 

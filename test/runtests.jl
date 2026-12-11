@@ -224,6 +224,18 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "magnitude thresholds" begin
+        cl2 = CliffordAlgebra(2)
+        x = -100.0 * cl2.e1 + 1e-10 * cl2.e2
+        @test baseindices(prune(x)) == (2,)
+        y = -100.0 * cl2.e1 + 1e-10 * cl2.e1e2
+        @test maxgrade(y)[2] == 1
+        @test mingrade(1e-10 - 100.0 * cl2.e1)[2] == 1
+        z = zero(cl2.e1)
+        @test maxgrade(z) == (z, 0)
+        @test mingrade(z) == (z, 0)
+    end
+
     @testset "inv preserves small coefficients" begin
         cl2 = CliffordAlgebra(2)
         x = 1.0 + 1e-10 * cl2.e1
