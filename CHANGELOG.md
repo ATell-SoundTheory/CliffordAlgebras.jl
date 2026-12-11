@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
+## Unreleased
+- Fix: `exp` grouped overlapping non-commuting basis elements more than once, producing incorrect results for some multivectors.
+
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.
 - Packaging: Move PrettyTables to `[weakdeps]` with `[extensions]` mapping; keep compat and add to `[extras]` to satisfy Pkg 1.8 validation.

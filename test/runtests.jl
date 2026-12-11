@@ -194,6 +194,13 @@ import LinearAlgebra.SingularException
         @assert matrix(mva) * vector(mvb) == vector(mva*mvb)
     end
 
+    @testset "exp with overlapping non-commuting groups" begin
+        cl4 = CliffordAlgebra(4)
+        x = 0.1*cl4.e4 + 0.2*cl4.e1e3 + 0.3*cl4.e2e3 + 0.4*cl4.e4e2
+        @test vector(exp(x)) ≈ exp(matrix(x))[:, 1]
+        @test exp(x) * exp(-x) ≈ 1
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),

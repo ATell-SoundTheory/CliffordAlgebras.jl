@@ -737,17 +737,27 @@ function expr_exp(::Type{mv}) where {mv <: MultiVector}
     ca = algebra(mv)
     bi = baseindices(mv)
     ct = [iszero(baseproduct(ca, i, j)[2] - baseproduct(ca, j, i)[2]) for i in bi, j in bi]
+    # The groups are the connected components of the non-commutation graph, so
+    # every basis element belongs to exactly one group and the groups commute.
     ncsets = Vector{Int}[]
-    for (ki, i) in enumerate(bi)
-        nc = union(collect(bi[findall(!, ct[ki, :])]), Int[i])
-        si = findfirst(g -> !isempty(intersect(g, nc)), ncsets)
-        if isnothing(si)
-            push!(ncsets, nc)
-        else
-            ncsets[si] = union(nc, ncsets[si])
+    assigned = falses(length(bi))
+    for start in eachindex(bi)
+        assigned[start] && continue
+        assigned[start] = true
+        stack = [start]
+        component = Int[]
+        while !isempty(stack)
+            k = pop!(stack)
+            push!(component, bi[k])
+            for j in eachindex(bi)
+                if !assigned[j] && !ct[k, j]
+                    assigned[j] = true
+                    push!(stack, j)
+                end
+            end
         end
+        push!(ncsets, sort(component))
     end
-    ncsets = map(sort, ncsets)
     prodexpr = Expr(:call, :*, :(one(eltype(mv))))
     for ncset in ncsets
         if length(ncset) == 1 && ncset[1] == 1
