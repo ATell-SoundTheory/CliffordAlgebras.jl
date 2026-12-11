@@ -4,7 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
-## Unreleased
+## 0.2.0 - 2026-12-11
+
+### Breaking changes
+- `CliffordAlgebra` has four type parameters (`CliffordAlgebra{Np,Nn,Nz,S}`) instead of five; code that spells out the old five-parameter type must be updated.
+- `a ≀ b` omits components that vanish by symmetry, so its result can have fewer stored basis indices (e.g. a rotor applied to a vector is a pure vector). Values are unchanged; code relying on `baseindices`, `coefficients` or the exact result type of `≀` may need updating.
+- `isequal` and `hash` for `MultiVector` are representation-independent and follow numeric `isequal` semantics (see below).
+- `inv` no longer prunes its result, so it can return more stored (zero) basis indices, but it is now type-stable.
+- `multtable` returns a matrix indexed as `mt[row, col]` instead of a tuple of tuples.
+- `MultiVector(CA, indices, coefficients)` rejects out-of-range or duplicate indices.
+- Dependencies: StaticArrays and SparseArrays were removed; PrecompileTools is now a regular dependency.
+
+### Changes
+- Compatibility: the PrettyTables extension supports PrettyTables 3 as well as 2 (previously, having PrettyTables 3 installed blocked installing CliffordAlgebras).
 - Fix: `exp` grouped overlapping non-commuting basis elements more than once, producing incorrect results for some multivectors.
 - Fix: `isequal` and `hash` for `MultiVector` now satisfy Julia's contract: they ignore explicit zero coefficients, treat `NaN` as equal to itself, distinguish `-0.0`, and hash scalar-only multivectors like their scalar.
 - Fix: `inv` no longer prunes small but significant coefficients from the result, validates the solve with a scale- and precision-aware tolerance, and is now type-stable.
@@ -14,7 +26,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Fix: `MultiVector(CA, indices, coefficients)` now throws `ArgumentError` for out-of-range or duplicate basis indices and sorts unsorted indices, so `scalar`, `coefficient` and `vector` agree.
 - Fix: the general-case `exp` now uses scaling and squaring with an adaptive Taylor series in the coefficients' own floating-point type, giving full precision for `BigFloat` and preserving `Float32`.
 - Fix: `inv` crashed with a `MethodError` for some multivectors in degenerate algebras (e.g. PGA motors).
-- Performance: `≀` (sandwich product) is computed as two geometric products instead of a fused O(K³) generated expansion. First-call compile time for a dense Cl(6) sandwich drops from ~380 s to ~3 s, and runtime is equal or faster (590× faster for dense CGA even ≀ vector).
+- Performance: `≀` (sandwich product) is computed as two geometric products instead of a fused O(K³) generated expansion. First-call compile time for a dense Cl(6) sandwich drops from ~380 s to well under a second, and runtime is equal or faster (590× faster for dense CGA even ≀ vector).
 - Performance/Breaking (internal type): `CliffordAlgebra` no longer carries the basis table as a fifth type parameter (`CliffordAlgebra{Np,Nn,Nz,S}`); the table is a per-type compile-time constant. Type names are much shorter and the test suite runs ~40% faster.
 - Performance: basis products use an allocation-free bitmask representation, and code generators no longer specialize on every multivector type. First-call latency drops substantially (e.g. Cl(3) dense product 1.0 s → 0.17 s) and the test suite runs in about half the time. Basis-name lookups (`cl.e1e2`, `coefficient(mv, :e1)`) use a precomputed index. `multtable` now returns a matrix.
 - Fix: the multiplication-table cache is guarded by a lock, making concurrent first use from multiple threads safe. Basis data used by code generation is provided by generated functions and needs no global cache.
