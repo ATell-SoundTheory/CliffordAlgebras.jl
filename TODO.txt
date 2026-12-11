@@ -12,4 +12,5 @@ Demo / gallery ideas (graphical output, e.g. demos/ folder + docs Gallery page):
   - 3D IFS / chaos game with PGA motors (+ scaling): fern, trees, Sierpinski/Menger.
 - Other showpieces: PGA ray tracer (meet/join), rigid-body dynamics with motors (Dzhanibekov effect animation),
   STA Lorentz boosts / field of a moving charge, rotor interpolation vs Euler angles, robot-arm kinematics with motors.
-- Start with: signature-trio Mandelbrot, CGA Kleinian/Apollonian, Newton fractals.
+- Done (demos/): signature-trio Mandelbrot + Cl(2) signature morph, Newton fractals across signatures, CGA Apollonian gasket.
+- Next: Kleinian limit sets / 3D sphere packings, motor IFS, docs Gallery page.
