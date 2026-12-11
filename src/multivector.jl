@@ -396,7 +396,7 @@ grin(mv::MultiVector) = even(mv) - odd(mv)
 
 Returns the Poincaré dual of the MultiVector, such that for all basis MultiVectors mv * dual(mv) = pseudoscalar. Dual is a linear map and the images of other MultiVectors follow from the images of the basis MultiVectors.
 """
-function dual(mv::MultiVector)
+@inline function dual(mv::MultiVector)
     MV = typeof_dual(mv)
     MV(Base.reverse(coefficients(mv)))
 end
@@ -411,7 +411,7 @@ end
 
 Returns the MultiVector that has all the basis vector products reversed.
 """
-function reverse(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
+@inline function reverse(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
     # Reverses the order of the canonical basis products
     s = map(n -> basereverse(CA, n), BI)
     new_coeffs = coefficients(mv) .* s

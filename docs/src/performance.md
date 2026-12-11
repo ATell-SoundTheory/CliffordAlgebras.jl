@@ -92,6 +92,12 @@ a loop over a precomputed index table. This keeps compile time bounded and avoid
 runtime performance of extremely large unrolled functions, at roughly 10× the per-term cost
 of unrolled code.
 
+Products with up to 128 terms, as well as the operator wrappers, are inlined into the
+calling function. When only part of a result is used, for example `scalar(a * b * c)` or
+`Λᵏ(a * b, Val(2))`, the compiler can then skip computing the unused coefficients, which
+makes such projections up to several times faster. Keeping a computation and its
+projection in the same function lets you benefit from this.
+
 ### Specialization Tips
 
 1. **Use concrete types**: Avoid `MultiVector` without type parameters

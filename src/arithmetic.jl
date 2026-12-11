@@ -32,14 +32,14 @@ import LinearAlgebra.SingularException
         n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    Expr(:block, Expr(:meta, :inline), :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
 (+)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA, a) + b
 (+)(a::MultiVector{CA}, b::Real) where {CA} = a + MultiVector(CA, b)
 
-(-)(a::MultiVector) = map_coefficients(-, a)
-(-)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a + (-b)
+@inline (-)(a::MultiVector) = map_coefficients(-, a)
+@inline (-)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a + (-b)
 (-)(a::Real, b::MultiVector) = a + (-b)
 (-)(a::MultiVector, b::Real) = a + (-b)
 
@@ -47,6 +47,10 @@ end
 # Products with more terms than this are evaluated by a loop over a constant index
 # table instead of an unrolled expression, which keeps compile time bounded.
 const _UNROLL_LIMIT = 1024
+
+# Unrolled products with at most this many terms are inlined into the caller. This lets
+# the compiler drop coefficients the caller never uses, e.g. in `scalar(a * b * c)`.
+const _INLINE_LIMIT = 128
 
 """
     _ProductTable
@@ -84,7 +88,8 @@ function _emit_bilinear(@nospecialize(a::Type), @nospecialize(b::Type), acc::Vec
     if iszero(K)
         return :(MultiVector(Algebra(a), zero($T)))
     end
-    if sum(n -> length(acc[n]), BI) > _UNROLL_LIMIT
+    nterms = sum(n -> length(acc[n]), BI)
+    if nterms > _UNROLL_LIMIT
         offsets = cumsum(vcat(1, [length(acc[n]) for n in BI]))
         terms = reduce(vcat, [acc[n] for n in BI])
         tab = _ProductTable(offsets, getindex.(terms, 1), getindex.(terms, 2), getindex.(terms, 3))
@@ -98,7 +103,8 @@ function _emit_bilinear(@nospecialize(a::Type), @nospecialize(b::Type), acc::Vec
         ) for n in BI
     )
     coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    body = :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    nterms <= _INLINE_LIMIT ? Expr(:block, Expr(:meta, :inline), body) : body
 end
 
 function generatefilteredprod(@nospecialize(a::Type), @nospecialize(b::Type), filter::Symbol)
@@ -220,17 +226,17 @@ e2 * e1  # Returns -e1e2 (anticommutative for orthogonal vectors)
 
 See also: [`∧`](@ref), [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref)
 """
-(*)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = geometricprod(a, b)
-(*)(a::Real, b::MultiVector) = mul_with_scalar(a,b)
-(*)(a::MultiVector, b::Real) = mul_with_scalar(b,a)
+@inline (*)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = geometricprod(a, b)
+@inline (*)(a::Real, b::MultiVector) = mul_with_scalar(a,b)
+@inline (*)(a::MultiVector, b::Real) = mul_with_scalar(b,a)
 
-function map_coefficients(f, mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
+@inline function map_coefficients(f, mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
     new_coeffs = map(f, coefficients(mv))
     T_new = eltype(new_coeffs)
     MultiVector{CA,T_new, BI, K}(new_coeffs)
 end
 
-function mul_with_scalar(s::Real,mv::MultiVector)
+@inline function mul_with_scalar(s::Real,mv::MultiVector)
     map_coefficients(x->s*x,mv)
 end
 
@@ -265,7 +271,7 @@ e1 ∧ e1  # Returns 0
 
 See also: [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`*`](@ref)
 """
-(∧)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = exteriorprod(a, b)
+@inline (∧)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = exteriorprod(a, b)
 (∧)(a::MultiVector{CA}, b::Real) where {CA} = mul_with_scalar(b,a)
 (∧)(a::Real, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
 (∧)(a::Real, b::Real) = a * b
@@ -309,7 +315,7 @@ result = bivector ⋅ vector  # Returns -e2
 
 See also: [`∧`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`⋆`](@ref)
 """
-(⋅)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = fatdotprod(a, b)
+@inline (⋅)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = fatdotprod(a, b)
 (⋅)(a::MultiVector{CA}, b::Real) where {CA} = mul_with_scalar(b,a)
 (⋅)(a::Real, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
 (⋅)(a::Real, b::Real) = a * b
@@ -320,7 +326,7 @@ See also: [`∧`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`⋆`](@ref)
 
 Calculates the left contraction of the MultiVectors a and b.
 """
-(⨼)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = leftcontractionprod(a, b)
+@inline (⨼)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = leftcontractionprod(a, b)
 (⨼)(a::MultiVector{CA}, b::Real) where {CA} = a ⨼ MultiVector(CA,b)
 (⨼)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨼ b
 (⨼)(a::Real, b::Real) = a * b
@@ -331,7 +337,7 @@ Calculates the left contraction of the MultiVectors a and b.
 
 Calculates the right contraction of the MultiVectors a and b.
 """
-(⨽)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = rightcontractionprod(a, b)
+@inline (⨽)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = rightcontractionprod(a, b)
 (⨽)(a::MultiVector{CA}, b::Real) where {CA} = a ⨽ MultiVector(CA,b)
 (⨽)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨽ b
 (⨽)(a::Real, b::Real) = a * b
@@ -341,7 +347,7 @@ Calculates the right contraction of the MultiVectors a and b.
 
 Calculates the scalar product of the MultiVectors a and b.
 """
-(⋆)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = scalarprod(a, b)
+@inline (⋆)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = scalarprod(a, b)
 (⋆)(a::MultiVector{CA}, b::Real) where {CA} = a ⋆ MultiVector(CA,b)
 (⋆)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⋆ b
 (⋆)(a::Real, b::Real) = a * b
@@ -352,7 +358,7 @@ Calculates the scalar product of the MultiVectors a and b.
 
 Calculates the regressive product of the MultiVectors a and b.
 """
-(∨)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = dual(dual(a) ∧ dual(b))
+@inline (∨)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = dual(dual(a) ∧ dual(b))
 (∨)(a::MultiVector{CA}, b::Real) where {CA} = a ∨ MultiVector(CA,b)
 (∨)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ∨ b
 (∨)(a::Real, b::Real) = zero(promote_type(typeof(a),typeof(b)))
@@ -403,7 +409,7 @@ end
 
 Calculates the commutator ab-ba of two MultiVectors a and b.
 """
-(×₋)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
+@inline (×₋)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
     inv(promote_type(Ta, Tb)(2)) * commutatorprod(a, b)
 
 (×₋)(::Ta, ::MultiVector{CA,Tb}) where {CA,Ta<:Real,Tb} = zero(promote_type(Ta, Tb))
@@ -415,7 +421,7 @@ Calculates the commutator ab-ba of two MultiVectors a and b.
 
 Calculates the anti-commutator ab+ba of two MultiVectors a and b.
 """
-(×₊)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
+@inline (×₊)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
     inv(promote_type(Ta, Tb)(2)) * anticommutatorprod(a, b)
 (×₊)(a::Real, b::MultiVector) = a * b
 (×₊)(a::MultiVector, b::Real) = a * b
@@ -424,14 +430,14 @@ Calculates the anti-commutator ab+ba of two MultiVectors a and b.
 
 # Two geometric products compile in O(K²) code instead of the O(K³) of a fused
 # expansion, and benchmark as fast or faster at runtime.
-sandwichproduct(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * b * reverse(a)
+@inline sandwichproduct(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * b * reverse(a)
 
 """
     a ≀ b
 
 Calculates the sandwich product `a*b*reverse(a)` for two MultiVectors a and b.
 """
-(≀)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = sandwichproduct(a, b)
+@inline (≀)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = sandwichproduct(a, b)
 (≀)(a::Real, b::MultiVector{CA}) where {CA} = a^2 * b
 (≀)(a::MultiVector{CA}, b::Real) where {CA} = b * a *reverse(a)
 (≀)(a::Real, b::Real) = a^2 * b
