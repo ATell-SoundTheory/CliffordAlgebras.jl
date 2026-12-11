@@ -1,6 +1,7 @@
 module CliffordAlgebrasPrettyTablesExt
 
 using CliffordAlgebras
+import PrettyTables
 import PrettyTables: pretty_table
 
 struct PrettyTablesBackend <: CliffordAlgebras._TableBackend end
@@ -20,7 +21,15 @@ function CliffordAlgebras._render_table(
     vlines = nothing,
     hlines = nothing,
 )
-    # Convert nothing vlines/hlines to PrettyTables-friendly defaults
+    if pkgversion(PrettyTables) >= v"3"
+        _render_v3(io, table, show_row_number, show_header, alignment, vlines, hlines)
+    else
+        _render_v2(io, table, show_row_number, crop, show_header, alignment, vlines, hlines)
+    end
+    nothing
+end
+
+function _render_v2(io, table, show_row_number, crop, show_header, alignment, vlines, hlines)
     opts = (
         show_row_number = show_row_number,
         crop = crop,
@@ -36,7 +45,26 @@ function CliffordAlgebras._render_table(
     else
         pretty_table(io, table; opts..., vlines = vlines, hlines = hlines)
     end
-    nothing
+end
+
+# PrettyTables 3 always draws the outer frame and takes the inner separator positions
+# (after data row/column k) through the table format.
+function _render_v3(io, table, show_row_number, show_header, alignment, vlines, hlines)
+    nrows, ncols = size(table)
+    inner(lines, n) = [k for k in lines if 0 < k < n]
+    format_kwargs = Dict{Symbol,Any}()
+    hlines === nothing || (format_kwargs[:horizontal_lines_at_data_rows] = inner(hlines, nrows))
+    vlines === nothing || (format_kwargs[:vertical_lines_at_data_columns] = inner(vlines, ncols))
+    pretty_table(
+        io,
+        table;
+        show_column_labels = show_header,
+        show_row_number_column = show_row_number,
+        alignment = alignment,
+        fit_table_in_display_horizontally = false,
+        fit_table_in_display_vertically = false,
+        table_format = PrettyTables.TextTableFormat(; format_kwargs...),
+    )
 end
 
 end # module
