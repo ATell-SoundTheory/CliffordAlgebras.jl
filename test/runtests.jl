@@ -283,6 +283,19 @@ import LinearAlgebra.SingularException
         @test mingrade(z) == (z, 0)
     end
 
+    @testset "table-driven large products" begin
+        cl6 = CliffordAlgebra(6)
+        f = sum(sin(i) * basevector(cl6, i) for i in 1:dimension(cl6))
+        g = sum(i * basevector(cl6, i) for i in 1:dimension(cl6))
+        @test length(coefficients(f))^2 > CliffordAlgebras._UNROLL_LIMIT
+        @test vector(@inferred(f * g)) ≈ matrix(f) * vector(g)
+        @test vector(f ∧ g) ≈ vector(sum(grade(grade(f, i) * grade(g, j), i + j) for i in 0:6, j in 0:6 if i + j <= 6))
+        @test vector(f ×₋ g) ≈ vector((f * g - g * f) / 2)
+        big = BigFloat(1) * f
+        @test eltype(big * big) == BigFloat
+        @test vector(big * big) ≈ vector(f * f)
+    end
+
     @testset "inv preserves small coefficients" begin
         cl2 = CliffordAlgebra(2)
         x = 1.0 + 1e-10 * cl2.e1

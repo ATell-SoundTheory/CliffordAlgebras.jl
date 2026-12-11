@@ -19,6 +19,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Performance: basis products use an allocation-free bitmask representation, and code generators no longer specialize on every multivector type. First-call latency drops substantially (e.g. Cl(3) dense product 1.0 s → 0.17 s) and the test suite runs in about half the time. Basis-name lookups (`cl.e1e2`, `coefficient(mv, :e1)`) use a precomputed index. `multtable` now returns a matrix.
 - Fix: the multiplication-table cache is guarded by a lock, making concurrent first use from multiple threads safe. Basis data used by code generation is provided by generated functions and needs no global cache.
 - Performance: `inv` builds its linear system as a dense matrix directly instead of going through StaticArrays or SparseArrays. Both dependencies are removed, cutting package load time from ~0.26 s to ~0.006 s and first-call `inv` latency for larger algebras (PGA3D: 1.7 s → 0.3 s). Small general inverses are ~0.25 µs slower at runtime.
+- Performance: products with more than 1024 coefficient pairs are evaluated by a loop over a precomputed index table instead of a fully unrolled expression. A dense Cl(6) product now compiles in ~0.1 s instead of ~1.8 s and runs ~20× faster (5 µs instead of 102 µs).
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.

@@ -86,6 +86,12 @@ function (*)(a::MultiVector{CA}, b::MultiVector{CA}) where CA
 end
 ```
 
+Products with up to 1024 coefficient pairs are fully unrolled for maximum speed. Larger
+products (for example dense multivectors in algebras of order 6 and above) are evaluated by
+a loop over a precomputed index table. This keeps compile time bounded and avoids the poor
+runtime performance of extremely large unrolled functions, at roughly 10× the per-term cost
+of unrolled code.
+
 ### Specialization Tips
 
 1. **Use concrete types**: Avoid `MultiVector` without type parameters

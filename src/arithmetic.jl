@@ -44,6 +44,63 @@ end
 (-)(a::MultiVector, b::Real) = a + (-b)
 
 
+# Products with more terms than this are evaluated by a loop over a constant index
+# table instead of an unrolled expression, which keeps compile time bounded.
+const _UNROLL_LIMIT = 1024
+
+"""
+    _ProductTable
+
+Index table for a bilinear product: the terms of output coefficient `n` are
+`coeff[t] * a[ia[t]] * b[ib[t]]` for `t in offsets[n]:offsets[n+1]-1`.
+"""
+struct _ProductTable
+    offsets::Vector{Int}
+    ia::Vector{Int}
+    ib::Vector{Int}
+    coeff::Vector{Int}
+end
+
+function _apply_table(::Type{T}, ::Val{K}, tab::_ProductTable, ca::Tuple, cb::Tuple) where {T,K}
+    out = Vector{T}(undef, K)
+    @inbounds for n in 1:K
+        first = tab.offsets[n]
+        s = tab.coeff[first] * ca[tab.ia[first]] * cb[tab.ib[first]]
+        for t in (first + 1):(tab.offsets[n+1] - 1)
+            s += tab.coeff[t] * ca[tab.ia[t]] * cb[tab.ib[t]]
+        end
+        out[n] = s
+    end
+    NTuple{K,T}(out)
+end
+
+# Emits the code for a bilinear product whose output coefficient at basis index n is the
+# sum over acc[n] of (ka, kb, coeff) terms coeff * a[ka] * b[kb].
+function _emit_bilinear(@nospecialize(a::Type), @nospecialize(b::Type), acc::Vector{Vector{NTuple{3,Int}}})
+    BI = Tuple(findall(!isempty, acc))
+    K = length(BI)
+    T = promote_type(eltype(a), eltype(b))
+    CA = Algebra(a)
+    if iszero(K)
+        return :(MultiVector(Algebra(a), zero($T)))
+    end
+    if sum(n -> length(acc[n]), BI) > _UNROLL_LIMIT
+        offsets = cumsum(vcat(1, [length(acc[n]) for n in BI]))
+        terms = reduce(vcat, [acc[n] for n in BI])
+        tab = _ProductTable(offsets, getindex.(terms, 1), getindex.(terms, 2), getindex.(terms, 3))
+        return :(MultiVector{$CA,$T,$BI,$K}(_apply_table($T, Val($K), $tab, coefficients(a), coefficients(b))))
+    end
+    coeffs = (
+        Expr(
+            :call,
+            :+,
+            (:($(tup[3]) * coefficients(a)[$(tup[1])] * coefficients(b)[$(tup[2])]) for tup in acc[n])...,
+        ) for n in BI
+    )
+    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
+    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+end
+
 function generatefilteredprod(@nospecialize(a::Type), @nospecialize(b::Type), filter::Symbol)
     B = _basis(Algebra(a))::_Basis
     d = length(B.masks)
@@ -72,22 +129,7 @@ function generatefilteredprod(@nospecialize(a::Type), @nospecialize(b::Type), fi
             push!(acc[baseidx], (ka, kb, coeff))
         end
     end
-    BI = Tuple(findall(!isempty, acc))
-    K = length(BI)
-    T = promote_type(eltype(a), eltype(b))
-    CA = Algebra(a)
-    if iszero(K)
-        return :(MultiVector(Algebra(a), zero($T)))
-    end
-    coeffs = (
-        Expr(
-            :call,
-            :+,
-            (:($(tup[3]) * coefficients(a)[$(tup[1])] * coefficients(b)[$(tup[2])]) for tup in acc[n])...,
-        ) for n in BI
-    )
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    _emit_bilinear(a, b, acc)
 end
 
 @generated function geometricprod(
@@ -337,22 +379,7 @@ function generatesymprod(@nospecialize(a::Type), @nospecialize(b::Type), P::Int)
             end
         end
     end
-    BI = Tuple(findall(!isempty, acc))
-    K = length(BI)
-    T = promote_type(eltype(a), eltype(b))
-    CA = Algebra(a)
-    if iszero(K)
-        return :(MultiVector(Algebra(a), zero($T)))
-    end
-    coeffs = (
-        Expr(
-            :call,
-            :+,
-            (:($(tup[3]) * coefficients(a)[$(tup[1])] * coefficients(b)[$(tup[2])]) for tup in acc[n])...,
-        ) for n in BI
-    )
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
-    :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
+    _emit_bilinear(a, b, acc)
 end
 
 
