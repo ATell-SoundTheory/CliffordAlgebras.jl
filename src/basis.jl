@@ -17,7 +17,7 @@ are named by concatenating the vector names.
 
 The instance of a `Basis` acts as an algebra: `b.e∞` returns basis elements as
 [`BasedMultiVector`](@ref)s, and `b(x)` presents any multivector of the algebra in this basis.
-Construct bases with [`Basis`](@ref Basis(::CliffordAlgebra, ::Vararg{Pair{Symbol}})).
+See the `Basis` constructors below, and `CliffordAlgebra(G, names)` for algebras defined by a metric.
 """
 struct Basis{CA,A,Names} end
 
@@ -273,14 +273,16 @@ basesymbol(b::Basis, n::Integer) = _bdata(b).symbols[n]
 """
     metric(b::Basis)
 
-Returns the Gram matrix `G[i,j] = f_i ⋅ f_j` of the basis vectors `f_i` of `b`.
+Returns the Gram matrix `G[i,j] = f_i ⋅ f_j` of the basis vectors `f_i` of `b`. Exact
+metrics with integer entries are returned as integer matrices.
 """
 function metric(b::Basis)
     B = typeof(b)
     CA = _canonical_type(B)
     rows = _matrixparam(B)
     n = order(CA)
-    [sum(rows[i][k] * rows[j][k] * basesignature(CA, k) for k in 1:n) for i in 1:n, j in 1:n]
+    G = [sum(rows[i][k] * rows[j][k] * basesignature(CA, k) for k in 1:n) for i in 1:n, j in 1:n]
+    eltype(G) <: Rational && all(x -> isone(denominator(x)), G) ? numerator.(G) : G
 end
 
 """
@@ -439,7 +441,7 @@ function _diagonalize_metric(G::AbstractMatrix{W}, exact::Bool) where {W}
     isnull(q) = abs(q) <= tol
     rem = [W[i == j for j in 1:n] for i in 1:n]
     out = Tuple{Vector{W},Int}[]
-    function take!(u, sq)
+    function accept!(u, sq)
         push!(out, (u, sq))
         if sq != 0
             for k in eachindex(rem)
@@ -462,8 +464,8 @@ function _diagonalize_metric(G::AbstractMatrix{W}, exact::Bool) where {W}
                 u = y + ((1 - qy) / (2c)) * x
                 w = y + ((-1 - qy) / (2c)) * x
                 deleteat!(rem, sort([pair...]))
-                take!(u, 1)
-                take!(w, -1)
+                accept!(u, 1)
+                accept!(w, -1)
                 continue
             end
         end
@@ -497,12 +499,12 @@ function _diagonalize_metric(G::AbstractMatrix{W}, exact::Bool) where {W}
             c = argmax(map(w -> abs(g(v, w)), rem))
             y = popat!(rem, c)
             cc, qy = g(v, y), g(y, y)
-            take!(y + ((1 - qy) / (2cc)) * v, 1)
-            take!(y + ((-1 - qy) / (2cc)) * v, -1)
+            accept!(y + ((1 - qy) / (2cc)) * v, 1)
+            accept!(y + ((-1 - qy) / (2cc)) * v, -1)
             continue
         end
         s = exact ? _rational_sqrt(abs(q)) : sqrt(abs(q))
-        take!(v / s, q > 0 ? 1 : -1)
+        accept!(v / s, q > 0 ? 1 : -1)
     end
     out
 end

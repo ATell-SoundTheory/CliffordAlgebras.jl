@@ -17,6 +17,8 @@ CliffordAlgebras.jl uses compile time code generation, sparse multivector repres
 
 CliffordAlgebras provides a low level implementation that is common to all Clifford algebras. Functions that are specific to certain algebras can be added on top using the tools provided here.
 
+Custom bases and metrics: multivectors can be presented in any basis of the generating vector space (for example the conformal null basis `e₀, e∞`) with exact rational conversion, and algebras can be created directly from a symmetric metric with `CliffordAlgebra(G, names)`. Computation always happens in the canonical orthonormal basis, so this adds no runtime overhead.
+
 Optional integrations: PrettyTables is supported via a package extension (Julia 1.9 and later). If PrettyTables is loaded, `cayleytable` and `signaturetable` use it for rendering; otherwise (including on Julia 1.6–1.8, which do not support extensions), a Unicode fallback renderer is used with the same layout tested in CI.
 
 ## Installation
@@ -304,3 +306,4 @@ Additional docs:
 - Algebra Catalog: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/algebras/
 - Recipes (CGA/PGA): https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/recipes/
 - Cheat Sheet: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/cheatsheet/
+- Custom Bases and Metrics: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/bases/

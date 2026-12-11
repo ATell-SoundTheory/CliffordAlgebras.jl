@@ -18,6 +18,7 @@ makedocs(
         "Tutorial" => "tutorial.md", 
         "Mathematical Background" => "mathematical_background.md",
         "Algebra Catalog" => "algebras.md",
+        "Custom Bases and Metrics" => "bases.md",
     "Recipes" => "recipes.md",
     "Cheat Sheet" => "cheatsheet.md",
         "Performance Guide" => "performance.md",
