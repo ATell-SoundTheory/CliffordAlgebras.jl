@@ -2,3 +2,14 @@
 - Make @generated functions normal function with 'if @generated' branch to allow for static compilation.
 - Investigate automatic sparseness decision depending on algebra size. 
 - Allow for user-specified (sparse) metric.
+
+Demo / gallery ideas (graphical output, e.g. demos/ folder + docs Gallery page):
+- Fractals:
+  - "Signature trio" Mandelbrot: z -> z^2 + c in complex, hyperbolic and dual numbers, same code (escape test on coefficient magnitude).
+  - Quaternion Julia sets (3D slices, ray-marched); bicomplex "Tetrabrot" in span{1, e1, e23, e123} of Cl(3). Note: quaternion/paravector Mandelbrot is just a solid of revolution.
+  - Newton fractals for z^3 - 1 in various algebras; split signatures show the non-invertible null cone as singular sets.
+  - CGA Kleinian group limit sets / Apollonian gaskets and sphere packings (inversions as sandwiches with spheres).
+  - 3D IFS / chaos game with PGA motors (+ scaling): fern, trees, Sierpinski/Menger.
+- Other showpieces: PGA ray tracer (meet/join), rigid-body dynamics with motors (Dzhanibekov effect animation),
+  STA Lorentz boosts / field of a moving charge, rotor interpolation vs Euler angles, robot-arm kinematics with motors.
+- Start with: signature-trio Mandelbrot, CGA Kleinian/Apollonian, Newton fractals.
