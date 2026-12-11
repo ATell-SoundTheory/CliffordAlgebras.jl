@@ -614,21 +614,13 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     if all(isone, reversesigns) || all(s -> isone(-s), reversesigns)
         # We're in the (anti-)self-adjoint subspace already
         BIinv = Tuple(findall(isequal(reversesigns[1]), ntuple(i -> basereverse(CA, i), d)))
-        BIone = Tuple(
-            sort(
-                unique(
-                    skipmissing(
-                        Iterators.flatten([
-                            iszero(baseproduct(CA, r, c)[2]) ? missing : baseproduct(CA, r, c)[1] for r in BI,
-                            c in BIinv
-                        ]),
-                    ),
-                ),
-            ),
-        )
+        BIone = Tuple(sort(unique(
+            baseproduct(CA, r, c)[1] for r in BI, c in BIinv if !iszero(baseproduct(CA, r, c)[2])
+        )))
         ea = [Expr(:call, :+) for r = 1:length(BIone), c = 1:length(BIinv)]
         for (i1, bi1) in enumerate(BI), (i2, bi2) in enumerate(BIinv)
             (bi3, pc) = baseproduct(CA, bi1, bi2)
+            iszero(pc) && continue
             i3 = findfirst(isequal(bi3), BIone)
             push!(ea[i3, i2].args, :($pc * c[$i1]))
         end

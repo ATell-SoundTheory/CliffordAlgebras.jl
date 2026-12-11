@@ -13,6 +13,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Fix: the PrettyTables extension no longer overwrites a core method (which failed precompilation); it registers a rendering backend instead. CI now tests both the fallback and PrettyTables renderers.
 - Fix: `MultiVector(CA, indices, coefficients)` now throws `ArgumentError` for out-of-range or duplicate basis indices and sorts unsorted indices, so `scalar`, `coefficient` and `vector` agree.
 - Fix: the general-case `exp` now uses scaling and squaring with an adaptive Taylor series in the coefficients' own floating-point type, giving full precision for `BigFloat` and preserving `Float32`.
+- Fix: `inv` crashed with a `MethodError` for some multivectors in degenerate algebras (e.g. PGA motors).
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.

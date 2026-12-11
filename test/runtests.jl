@@ -290,6 +290,15 @@ import LinearAlgebra.SingularException
         @test_throws SingularException inv(1.0 + cl4.e1)
     end
 
+    @testset "inv in degenerate algebras" begin
+        pga = CliffordAlgebra(:PGA3D)
+        motor = exp(-0.3*pga.e1e2) * exp(-0.5*pga.e1*pga.e0)
+        @test maximum(abs, vector(motor * inv(motor)) - vector(one(motor))) < 1e-14
+        x = sum(Float64(i)*basevector(pga, i) for i in 1:dimension(pga) if iseven(length(CliffordAlgebras.basetable(pga)[i]))) + 10.0
+        @test maximum(abs, vector(x * inv(x)) - vector(one(x))) < 1e-13
+        @test_throws SingularException inv(pga.e0 + pga.e1*pga.e0)
+    end
+
     @testset "exp with overlapping non-commuting groups" begin
         cl4 = CliffordAlgebra(4)
         x = 0.1*cl4.e4 + 0.2*cl4.e1e3 + 0.3*cl4.e2e3 + 0.4*cl4.e4e2
