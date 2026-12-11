@@ -11,11 +11,14 @@
 #     d(q) ≈ ½ |q| log|q| / |q′|,     q′ ↦ 2 q q′,
 #
 # shading it with normals from the distance field, a soft shadow and an orbit-trap colour.
+# Pixels are antialiased with R2 low-discrepancy subpixel samples, rotated per pixel by
+# interleaved gradient noise so that residual error is fine noise rather than moiré.
 #
 # Run from the repository root:
 #   julia --project=demos -t auto demos/raymarch_quaternion_julia.jl          # CPU threads
 #   julia --project=demos demos/raymarch_quaternion_julia.jl --gpu            # Metal GPU
 #   julia --project=demos demos/raymarch_quaternion_julia.jl --gpu --animate  # + 4D slice sweep video
+#   julia --project=demos demos/raymarch_quaternion_julia.jl --gpu --spp 64   # samples per pixel (default 16)
 
 using CliffordAlgebras
 using KernelAbstractions
@@ -99,18 +102,26 @@ end
                                    T(0.5) + T(0.5) * cos(T(6.2832) * (t + T(0.15))),
                                    T(0.5) + T(0.5) * cos(T(6.2832) * (t + T(0.30))))
 
-@kernel function render_kernel!(img, s::Scene{T}) where {T}
-    i, j = @index(Global, NTuple)
-    W, H = size(img, 2), size(img, 3)
-    u = (T(2) * (T(i) - T(0.5)) - T(W)) / T(H)
-    v = (T(H) - T(2) * (T(j) - T(0.5))) / T(H)
+@inline fract(x) = x - floor(x)
+
+# Interleaved gradient noise (Jimenez 2014): a per-pixel value in [0, 1) with a blue-noise-like
+# spectrum, cheap enough to compute in the kernel instead of reading a noise texture.
+@inline ign(i, j, ::Type{T}) where {T} = fract(T(52.9829189) * fract(T(0.06711056) * T(i) + T(0.00583715) * T(j)))
+
+# k-th point of the R2 low-discrepancy sequence (Roberts 2018) in the unit square.
+@inline r2(k, ::Type{T}) where {T} = (fract(T(0.5) + T(0.7548776662466927) * T(k)),
+                                      fract(T(0.5) + T(0.5698402909980532) * T(k)))
+
+# Marches and shades one eye ray at screen position (u, v); returns linear RGB.
+# `dither` ∈ [0, 1) offsets the march start so the step-count occlusion does not band.
+@inline function shade(u::T, v::T, dither::T, s::Scene{T}) where {T}
     rd = normalize3(add(add(scale(s.forward, s.focal), scale(s.right, u)), scale(s.up, v)))
 
     # background gradient
     bg = T(0.06) + T(0.10) * (v + one(T)) / T(2)
     col = (bg * T(0.6), bg * T(0.7), bg)
 
-    t = T(1.0)
+    t = T(1.0) + T(0.02) * dither
     hit = false
     steps = Int32(0)
     while steps < s.maxsteps && t < T(6)
@@ -140,6 +151,25 @@ end
         fog = exp(-T(0.08) * t * t)
         col = (col[1] * fog + bg * T(0.6) * (1 - fog), col[2] * fog + bg * T(0.7) * (1 - fog), col[3] * fog + bg * (1 - fog))
     end
+    clamp.(col, zero(T), one(T))
+end
+
+# Each pixel averages `spp` rays at R2 subpixel offsets. Shifting the whole R2 pattern by the
+# pixel's noise value (Cranley–Patterson rotation) decorrelates neighbouring pixels, so the
+# remaining error is fine blue-ish noise instead of regular aliasing patterns.
+@kernel function render_kernel!(img, s::Scene{T}, spp::Int32) where {T}
+    i, j = @index(Global, NTuple)
+    W, H = size(img, 2), size(img, 3)
+    rot = ign(i, j, T)
+    col = (zero(T), zero(T), zero(T))
+    for k in Int32(0):spp-Int32(1)
+        o = spp == Int32(1) ? (T(0.5), T(0.5)) : r2(k, T)
+        ox, oy = fract(o[1] + rot), fract(o[2] + rot * T(0.618034))
+        u = (T(2) * (T(i) - one(T) + ox) - T(W)) / T(H)
+        v = (T(H) - T(2) * (T(j) - one(T) + oy)) / T(H)
+        col = add(col, shade(u, v, fract(rot + T(0.618034) * T(k)), s))
+    end
+    col = scale(col, inv(T(spp)))
     gamma = T(1 / 2.2)
     img[1, i, j] = clamp(col[1], zero(T), one(T))^gamma
     img[2, i, j] = clamp(col[2], zero(T), one(T))^gamma
@@ -155,17 +185,17 @@ function camera(eye, target, T)
 end
 
 function render(; width = 1600, height = 1000, c = (-0.137, -0.63, -0.475, -0.046), slice = 0.0,
-                  eye = (2.0, -1.9, 0.9), maxiter = 32, backend = CPU(), T = Float32, timed = true)
+                  eye = (2.0, -1.9, 0.9), maxiter = 32, spp = 16, backend = CPU(), T = Float32, timed = true)
     e, f, r, u = camera(eye, (0.0, 0.0, 0.0), T)
     light = T.(normalize3((0.6, -0.4, 0.8)))
     scene = Scene{T}(e, f, r, u, T(1.8), quat(T.(c)...), T(slice), light, Int32(maxiter), Int32(260))
     img = KernelAbstractions.allocate(backend, T, 3, width, height)
     kernel! = render_kernel!(backend, (16, 16))
-    kernel!(img, scene; ndrange = (width, height))
+    kernel!(img, scene, Int32(spp); ndrange = (width, height))
     KernelAbstractions.synchronize(backend)
     timed || return Array(img), NaN
     t = @elapsed begin
-        kernel!(img, scene; ndrange = (width, height))
+        kernel!(img, scene, Int32(spp); ndrange = (width, height))
         KernelAbstractions.synchronize(backend)
     end
     Array(img), t
@@ -183,9 +213,9 @@ function save_image(file, img)
 end
 
 # Sweeps the rendered 3D slice through the fourth quaternion dimension.
-function animate(backend; frames = 240, width = 960, height = 600)
+function animate(backend; frames = 240, width = 960, height = 600, spp = 4)
     ws = 0.45 .* sin.(range(0, 2π; length = frames + 1)[1:end-1])
-    frame(w) = to_rgb(first(render(; width, height, slice = w, backend, timed = false)))[:, end:-1:1]
+    frame(w) = to_rgb(first(render(; width, height, slice = w, spp, backend, timed = false)))[:, end:-1:1]
     current = Observable(frame(ws[1]))
     fig = Figure(size = (width, height), figure_padding = 0)
     ax = Axis(fig[1, 1]; aspect = DataAspect())
@@ -201,8 +231,10 @@ end
 function main()
     backend = USE_GPU ? MetalBackend() : CPU()
     name = USE_GPU ? "GPU (Metal)" : "CPU ($(Threads.nthreads()) threads)"
-    img, t = render(; backend)
-    println("rendered 1600×1000 on ", name, " in ", round(t; digits = 3), " s (after compilation)")
+    i = findfirst(==("--spp"), ARGS)
+    spp = i === nothing ? 16 : parse(Int, ARGS[i+1])
+    img, t = render(; backend, spp)
+    println("rendered 1600×1000 at ", spp, " samples/pixel on ", name, " in ", round(t; digits = 3), " s (after compilation)")
     file = joinpath(OUT, "quaternion_julia.png")
     save_image(file, img)
     println("saved ", file)

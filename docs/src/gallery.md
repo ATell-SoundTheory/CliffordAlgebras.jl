@@ -71,8 +71,9 @@ A 3D slice of the 4D Julia set of `q ↦ q² + c` in the quaternions
 `CliffordAlgebra(:Quaternions)`, rendered by sphere tracing with the distance estimate
 `½ |q| log|q| / |q′|`. Multivectors are small immutable structs whose products compile to
 straight-line arithmetic. The same KernelAbstractions kernel therefore runs on CPU threads or,
-unchanged, on the GPU in `Float32`. A 1600×1000 frame takes 0.76 s on 8 CPU threads and 7 ms
-on an Apple M1 Max GPU (Metal). The demo can also animate the slice moving through the fourth
+unchanged, on the GPU in `Float32`. Each pixel averages 16 rays at low-discrepancy subpixel
+offsets, rotated per pixel by blue-noise-like noise to break up aliasing. A 1600×1000 frame takes
+7.3 s on 8 CPU threads and 0.11 s on an Apple M1 Max GPU (Metal). The demo can also animate the slice moving through the fourth
 dimension.
 ([`raymarch_quaternion_julia.jl`](https://github.com/ATell-SoundTheory/CliffordAlgebras.jl/blob/master/demos/raymarch_quaternion_julia.jl))
 
