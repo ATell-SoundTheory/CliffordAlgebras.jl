@@ -12,8 +12,6 @@ else
     function norm_sqr end
 end
 import LinearAlgebra.SingularException
-import StaticArrays.SVector, StaticArrays.SMatrix
-import SparseArrays.sparse, SparseArrays.sparsevec
 @generated function (+)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb}
     d = dimension(CA)
     acc_a = [Int(0) for n = 1:d]
@@ -579,45 +577,26 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
             i3 = findfirst(isequal(bi3), BIone)
             push!(ea[i3, i2].args, :($pc * c[$i1]))
         end
-        if d <= 8   # this is just a guess and needs some measurements 
-            ea = map(ex -> length(ex.args) == 1 ? :(zero($T)) : ex, ea)
-            ma = Expr(:call, Expr(:curly, :SMatrix, length(BIone), length(BIinv)), ea[:]...)
-            id = Expr(:call, :SVector, ntuple(i -> i == 1 ? one(T) : zero(T), length(BIone))...)
-            return quote
-                c = coefficients(mv)
-                ma = $ma
-                id = $id
-                cinv = ma \ id
-                if _inverse_residual_ok(ma, cinv, id)
-                    MultiVector{$(Algebra(mv)), eltype(cinv), $BIinv, $(length(BIinv))}(Tuple(cinv))
-                else
-                    throw(SingularException(2))
-                end
-            end
-        else
-            iT = typeof(inv(one(T)))
-            nzea = findall(ex -> length(ex.args) > 1, ea)
-            rows = map( ci -> ci[1], nzea)
-            cols = map( ci -> ci[2], nzea)
-            vals = map( ci -> ea[ci], nzea)
-            rowsexpr = Expr(:ref, :Int, rows...)
-            colsexpr = Expr(:ref, :Int, cols...)
-            valsexpr = Expr(:ref, :($iT), vals... )
-            rowcount = length(BIone)
-            colcount = length(BIinv)
-            return quote
-                c = coefficients(mv)
-                rows = $rowsexpr
-                cols = $colsexpr
-                vals = $valsexpr
-                ma = sparse(rows, cols, vals, $rowcount, $colcount)
-                id = sparsevec([1],[one($iT)],$rowcount)
-                cinv = Array(ma) \ Array(id)
-                if _inverse_residual_ok(ma, cinv, id)
-                    MultiVector{$(Algebra(mv)), eltype(cinv), $BIinv, $colcount}(NTuple{$colcount, eltype(cinv)}(cinv))
-                else
-                    throw(SingularException(3))
-                end
+        iT = typeof(inv(one(T)))
+        nrow = length(BIone)
+        ncol = length(BIinv)
+        onerow = findfirst(isequal(1), BIone)
+        if isnothing(onerow)
+            # No product can reach the scalar, so no inverse exists.
+            return :(throw(SingularException(2)))
+        end
+        assignments = [:(ma[$(ci[1]), $(ci[2])] = $(ea[ci])) for ci in CartesianIndices(ea) if length(ea[ci].args) > 1]
+        return quote
+            c = coefficients(mv)
+            ma = zeros($iT, $nrow, $ncol)
+            $(assignments...)
+            id = zeros($iT, $nrow)
+            id[$onerow] = one($iT)
+            cinv = ma \ id
+            if _inverse_residual_ok(ma, cinv, id)
+                MultiVector{$(Algebra(mv)), $iT, $BIinv, $ncol}(NTuple{$ncol, $iT}(cinv))
+            else
+                throw(SingularException(3))
             end
         end
     end

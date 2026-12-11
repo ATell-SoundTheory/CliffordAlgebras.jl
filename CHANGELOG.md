@@ -18,6 +18,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Performance/Breaking (internal type): `CliffordAlgebra` no longer carries the basis table as a fifth type parameter (`CliffordAlgebra{Np,Nn,Nz,S}`); the table is a per-type compile-time constant. Type names are much shorter and the test suite runs ~40% faster.
 - Performance: basis products use an allocation-free bitmask representation, and code generators no longer specialize on every multivector type. First-call latency drops substantially (e.g. Cl(3) dense product 1.0 s → 0.17 s) and the test suite runs in about half the time. Basis-name lookups (`cl.e1e2`, `coefficient(mv, :e1)`) use a precomputed index. `multtable` now returns a matrix.
 - Fix: the multiplication-table cache is guarded by a lock, making concurrent first use from multiple threads safe. Basis data used by code generation is provided by generated functions and needs no global cache.
+- Performance: `inv` builds its linear system as a dense matrix directly instead of going through StaticArrays or SparseArrays. Both dependencies are removed, cutting package load time from ~0.26 s to ~0.006 s and first-call `inv` latency for larger algebras (PGA3D: 1.7 s → 0.3 s). Small general inverses are ~0.25 µs slower at runtime.
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.
