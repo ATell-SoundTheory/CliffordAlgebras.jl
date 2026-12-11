@@ -183,12 +183,8 @@ end
 Returns the multivector coefficients for the basis vector belonging to the symbol s. Returns 0 if the symbol is not a valid basis symbol.
 """
 function coefficient(mv::MultiVector{CA,T}, sym::Symbol) where {CA,T}
-    n = findfirst(i -> isequal(sym, basesymbol(CA,i)), baseindices(mv))
-    if isnothing(n) 
-        return zero(T)
-    else
-        return getfield(mv,:c)[n]
-    end
+    idx = _baseindex(CA, sym)
+    iszero(idx) ? zero(T) : coefficient(mv, idx)
 end
 
 
@@ -487,8 +483,8 @@ basevector(ca::CliffordAlgebra, n::Integer) = basevector(typeof(ca), n)
 Returns the basis MultiVector with the specified name from the given Clifford Algebra.
 """
 function basevector(CA::Type{<:CliffordAlgebra}, name::Symbol)
-    baseindex = findfirst(isequal(name), ntuple(k -> basesymbol(CA, k), dimension(CA)))
-    if isnothing(baseindex)
+    baseindex = _baseindex(CA, name)
+    if iszero(baseindex)
         error("Algebra does not have a basis element ", name)
     end
     basevector(CA, baseindex)
@@ -496,7 +492,7 @@ end
 
 basevector(ca::CliffordAlgebra, name::Symbol) = basevector(typeof(ca), name)
 
-propertynames(ca::CliffordAlgebra) = ntuple(i -> basesymbol(ca, i), dimension(ca))
+propertynames(ca::CliffordAlgebra) = Tuple(_basis(typeof(ca)).symbols)
 propertynames(mv::MultiVector) = propertynames(algebra(mv))
 
 
@@ -506,9 +502,8 @@ end
 
 
 function getproperty(mv::MultiVector, name::Symbol)
-    ca = algebra(mv)
-    baseindex = findfirst(isequal(name), ntuple(k -> basesymbol(ca, k), dimension(ca)))
-    if isnothing(baseindex)
+    baseindex = _baseindex(Algebra(mv), name)
+    if iszero(baseindex)
         error("Algebra does not have a basis element ", name)
     end
     storageindex = findfirst(isequal(baseindex), baseindices(mv))

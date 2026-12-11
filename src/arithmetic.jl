@@ -46,29 +46,26 @@ end
 (-)(a::MultiVector, b::Real) = a + (-b)
 
 
-function generatefilteredprod(
-    a::Type{<:MultiVector{CA,Ta}},
-    b::Type{<:MultiVector{CA,Tb}},
-    ::Val{Filter},
-) where {CA,Ta,Tb,Filter}
-    d = dimension(CA)
+function generatefilteredprod(@nospecialize(a::Type), @nospecialize(b::Type), filter::Symbol)
+    B = _basis(Algebra(a))::_Basis
+    d = length(B.masks)
     acc = [NTuple{3,Int}[] for n = 1:d]
     for (ka, base_a) in enumerate(baseindices(a)), (kb, base_b) in enumerate(baseindices(b))
-        baseidx, coeff = baseproduct(CA, base_a, base_b)
-        leftgrade = basegrade(CA, base_a)
-        rightgrade = basegrade(CA, base_b)
-        productgrade = basegrade(CA, baseidx)
-        keep = if Filter == :geometric
+        baseidx, coeff = _baseproduct(B, base_a, base_b)
+        leftgrade = _basegrade(B, base_a)
+        rightgrade = _basegrade(B, base_b)
+        productgrade = _basegrade(B, baseidx)
+        keep = if filter === :geometric
             true
-        elseif Filter == :exterior
+        elseif filter === :exterior
             productgrade == leftgrade + rightgrade
-        elseif Filter == :rightcontraction
+        elseif filter === :rightcontraction
             productgrade == leftgrade - rightgrade
-        elseif Filter == :leftcontraction
+        elseif filter === :leftcontraction
             productgrade == rightgrade - leftgrade
-        elseif Filter == :fatdot
+        elseif filter === :fatdot
             productgrade == abs(leftgrade - rightgrade)
-        elseif Filter == :scalar
+        elseif filter === :scalar
             iszero(productgrade)
         else
             error("unknown filter.")
@@ -79,7 +76,8 @@ function generatefilteredprod(
     end
     BI = Tuple(findall(!isempty, acc))
     K = length(BI)
-    T = promote_type(Ta, Tb)
+    T = promote_type(eltype(a), eltype(b))
+    CA = Algebra(a)
     if iszero(K)
         return :(MultiVector(Algebra(a), zero($T)))
     end
@@ -98,42 +96,42 @@ end
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:geometric))
+    generatefilteredprod(a, b, :geometric)
 end
 
 @generated function exteriorprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:exterior))
+    generatefilteredprod(a, b, :exterior)
 end
 
 @generated function leftcontractionprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:leftcontraction))
+    generatefilteredprod(a, b, :leftcontraction)
 end
 
 @generated function rightcontractionprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:rightcontraction))
+    generatefilteredprod(a, b, :rightcontraction)
 end
 
 @generated function fatdotprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:fatdot))
+    generatefilteredprod(a, b, :fatdot)
 end
 
 @generated function scalarprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb},
 ) where {CA,Ta,Tb}
-    generatefilteredprod(a,b,Val(:scalar))
+    generatefilteredprod(a, b, :scalar)
 end
 
 
@@ -320,16 +318,13 @@ Calculates the regressive product of the MultiVectors a and b.
 (∨)(a::Real, b::Real) = zero(promote_type(typeof(a),typeof(b)))
 
 
-function generatesymprod(
-    a::Type{<:MultiVector{CA,Ta}},
-    b::Type{<:MultiVector{CA,Tb}},
-    ::Val{P}
-) where {CA,Ta,Tb,P}
-    d = dimension(CA)
+function generatesymprod(@nospecialize(a::Type), @nospecialize(b::Type), P::Int)
+    B = _basis(Algebra(a))::_Basis
+    d = length(B.masks)
     acc = [NTuple{3,Int}[] for n = 1:d]
     for (ka, base_a) in enumerate(baseindices(a)), (kb, base_b) in enumerate(baseindices(b))
-        baseidx1, coeff1 = baseproduct(CA, base_a, base_b)
-        baseidx2, coeff2 = baseproduct(CA, base_b, base_a)
+        baseidx1, coeff1 = _baseproduct(B, base_a, base_b)
+        baseidx2, coeff2 = _baseproduct(B, base_b, base_a)
         if baseidx1 == baseidx2
             coeff = coeff1 + P * coeff2
             if !iszero(coeff)
@@ -346,7 +341,8 @@ function generatesymprod(
     end
     BI = Tuple(findall(!isempty, acc))
     K = length(BI)
-    T = promote_type(Ta, Tb)
+    T = promote_type(eltype(a), eltype(b))
+    CA = Algebra(a)
     if iszero(K)
         return :(MultiVector(Algebra(a), zero($T)))
     end
@@ -366,14 +362,14 @@ end
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb}
 ) where {CA,Ta,Tb}
-    generatesymprod(a, b, Val(-1))
+    generatesymprod(a, b, -1)
 end
 
 @generated function anticommutatorprod(
     a::MultiVector{CA,Ta},
     b::MultiVector{CA,Tb}
 ) where {CA,Ta,Tb}
-    generatesymprod(a, b, Val(+1))
+    generatesymprod(a, b, 1)
 end
 
 
@@ -511,10 +507,10 @@ end
 Calculates the MultiVector squared norm defined as grade(mv*reverse(mv),0)
 """
 @generated function norm_sqr(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
-    bt = basetable(CA)
+    B = _basis(CA)
     terms = Expr[]
     for i in 1:K
-        sign = baseblade_sqr(CA, bt[BI[i]])
+        sign = prod(j -> B.metric[j], B.blades[BI[i]]; init = 1)
         if !iszero(sign)
             term = :($sign*c[$i]^2)
             push!(terms, term)
@@ -527,14 +523,6 @@ Calculates the MultiVector squared norm defined as grade(mv*reverse(mv),0)
         c = coefficients(mv)
         +($(terms...))
     end
-end
-
-function baseblade_sqr(CA::Type{<:CliffordAlgebra}, x::NTuple)::Int
-    acc = 1
-    for i in x
-        acc *= basesignature(CA, i)
-    end
-    acc
 end
 
 """
@@ -556,11 +544,12 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     # consists only of self-adjoint basis vectors.
 
     CA = algebra(mv)
+    B = _basis(Algebra(mv))::_Basis
     T = eltype(mv)
     BI = baseindices(mv)
     d = dimension(CA)
-    basesquares = map(n -> baseproduct(CA, n, n)[2], BI)
-    reversesigns = map(n -> basereverse(CA, n), BI)
+    basesquares = map(n -> _baseproduct(B, n, n)[2], BI)
+    reversesigns = map(n -> _basereverse(B, n), BI)
     if all(iszero, basesquares)
         # singular in all cases
         return :(throw(SingularException(0)))
@@ -579,13 +568,13 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     end
     if all(isone, reversesigns) || all(s -> isone(-s), reversesigns)
         # We're in the (anti-)self-adjoint subspace already
-        BIinv = Tuple(findall(isequal(reversesigns[1]), ntuple(i -> basereverse(CA, i), d)))
+        BIinv = Tuple(findall(isequal(reversesigns[1]), ntuple(i -> _basereverse(B, i), d)))
         BIone = Tuple(sort(unique(
-            baseproduct(CA, r, c)[1] for r in BI, c in BIinv if !iszero(baseproduct(CA, r, c)[2])
+            _baseproduct(B, r, c)[1] for r in BI, c in BIinv if !iszero(_baseproduct(B, r, c)[2])
         )))
         ea = [Expr(:call, :+) for r = 1:length(BIone), c = 1:length(BIinv)]
         for (i1, bi1) in enumerate(BI), (i2, bi2) in enumerate(BIinv)
-            (bi3, pc) = baseproduct(CA, bi1, bi2)
+            (bi3, pc) = _baseproduct(B, bi1, bi2)
             iszero(pc) && continue
             i3 = findfirst(isequal(bi3), BIone)
             push!(ea[i3, i2].args, :($pc * c[$i1]))
@@ -634,14 +623,14 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     end
     # We reduce the general case to that of self-adjoint inverses
     products = Tuple(
-        (i1, i2, baseproduct(CA, b1, b2)...) for
+        (i1, i2, _baseproduct(B, b1, b2)...) for
         (i1, b1) in enumerate(BI), (i2, b2) in enumerate(BI) if
-        !iszero(baseproduct(CA, b1, b2)[2]) && isone(basereverse(CA, baseproduct(CA, b1, b2)[1]))
+        !iszero(_baseproduct(B, b1, b2)[2]) && isone(_basereverse(B, _baseproduct(B, b1, b2)[1]))
     )
     BIsa = Tuple(sort(unique(map(p -> p[3], products))))
     coeffexpr = [Expr(:call, :+) for b in BIsa]
     for (i1, i2, bres, c) in products
-        rc = basereverse(CA, BI[i2])
+        rc = _basereverse(B, BI[i2])
         push!(
             coeffexpr[findfirst(isequal(bres), BIsa)].args,
             :($(c * rc) * coefficients(mv)[$i1] * coefficients(mv)[$i2]),
@@ -700,11 +689,11 @@ Calling prune or grade before exp may help to find the best algorithm for the ex
 @generated function exp(mv::MultiVector)
     expr_exp(mv)
 end
-function expr_exp(::Type{mv}) where {mv <: MultiVector}
+function expr_exp(@nospecialize(mv::Type))
     # 1. Identify (optimal) subsets of base vectors so that all vectors in such a set commute with all vectors outside the set. 
-    ca = algebra(mv)
+    B = _basis(Algebra(mv))::_Basis
     bi = baseindices(mv)
-    ct = [iszero(baseproduct(ca, i, j)[2] - baseproduct(ca, j, i)[2]) for i in bi, j in bi]
+    ct = [iszero(_baseproduct(B, i, j)[2] - _baseproduct(B, j, i)[2]) for i in bi, j in bi]
     # The groups are the connected components of the non-commutation graph, so
     # every basis element belongs to exactly one group and the groups commute.
     ncsets = Vector{Int}[]
@@ -740,9 +729,9 @@ function expr_exp(::Type{mv}) where {mv <: MultiVector}
                 T = eltype(mv)
                 :(MultiVector{$CA, $T, $BI, $K}($coeftuple))
             end
-            basesquares = [baseproduct(ca, i, i)[2] for i in ncset]
+            basesquares = [_baseproduct(B, i, i)[2] for i in ncset]
             crosstermscancel =
-                all(iszero(baseproduct(ca, i, j)[2] + baseproduct(ca, j, i)[2]) for i in ncset, j in ncset if i < j)
+                all(iszero(_baseproduct(B, i, j)[2] + _baseproduct(B, j, i)[2]) for i in ncset, j in ncset if i < j)
             if all(basesquares .== basesquares[1]) && crosstermscancel
                 # We can simplify the series expansion
                 if isone(basesquares[1])
@@ -760,7 +749,7 @@ function expr_exp(::Type{mv}) where {mv <: MultiVector}
             else
                 # General case: series evaluation on a basis closed under multiplication,
                 # so that all intermediate products share one type.
-                closure = _product_closure(ca, ncset)
+                closure = _product_closure(B, ncset)
                 CA = Algebra(mv)
                 T = eltype(mv)
                 padded = Expr(:tuple, map(closure) do i
@@ -842,13 +831,13 @@ function exp_series(x::MultiVector)
     result
 end
 
-function _product_closure(ca, indices)
+function _product_closure(B::_Basis, indices)
     closure = union(Int[1], indices)
     changed = true
     while changed
         changed = false
         for i in copy(closure), j in copy(closure)
-            k, c = baseproduct(ca, i, j)
+            k, c = _baseproduct(B, i, j)
             if !iszero(c) && !(k in closure)
                 push!(closure, k)
                 changed = true
@@ -867,7 +856,7 @@ Calculates the outermorphism f of the MultiVector defined by f(v) = Av if v is i
 @generated function outermorphism(A::AbstractMatrix, mv::MultiVector)
     ca = Algebra(mv)
     bi = baseindices(mv)
-    bt = basetable(ca)
+    bt = _basis(ca).blades
     bv = reduce(union, bt[collect(bi)])
     if isempty(bv)
         return :(mv)

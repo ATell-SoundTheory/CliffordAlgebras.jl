@@ -9,50 +9,76 @@ Internal cache for multiplication tables keyed by the CliffordAlgebra type.
 const _multtable_cache = IdDict{DataType, Any}()
 
 """
-    basevectorproduct(Npos::Integer, Nneg::Integer, Nzero::Integer, base::Tuple, kl::Integer, kr::Integer)
+    _Basis
 
-Finds the product of the kl-th base vector with the kr-th base vector. Returns a base vector index and a scale factor.
+Integer representation of the basis of a Clifford algebra, shared by all code generators.
+For the k-th basis blade, `blades[k]` lists its generators in stored order, `masks[k]` is
+its generator bitmask and `signs[k]` the sign of the stored order relative to ascending
+order. `index[mask + 1]` maps a bitmask back to its basis index and `metric[i]` is the
+square of the i-th generator. `symbols[k]` is the name of the k-th basis blade and
+`symbolindex` the inverse map. Instances must not be mutated.
 """
-function basevectorproduct(Npos::Integer, Nneg::Integer, base::Tuple, kl::Integer, kr::Integer)
-    K = length(base)
-    @assert kr <= K && kl <= K
-    selector_left = base[kl]
-    selector_right = base[kr]
-    selector_prod = collect((selector_left..., selector_right...))
-    permutation = sortperm(selector_prod)
-    coeff = levicivita(permutation)
-    v = []
-    for b in unique(selector_prod[permutation])
-        c = count(isequal(b), selector_prod)
-        @assert c in (1, 2)
-        if c == 1
-            push!(v, b)
-        else
-            coeff *= (b <= Npos) ? 1 : (b <= Npos + Nneg) ? -1 : 0
-        end
-    end
-    v = Tuple(v)
-    vl = length(v)
-    bi = findfirst(b -> length(b) == vl && length(intersect(b, v)) == vl, base)
-    coeff *= levicivita(findpermutation(v, base[bi]))
-    (bi, coeff)
+struct _Basis
+    blades::Vector{Vector{Int}}
+    masks::Vector{UInt64}
+    signs::Vector{Int}
+    index::Vector{Int}
+    metric::Vector{Int}
+    symbols::Vector{Symbol}
+    symbolindex::Dict{Symbol,Int}
 end
 
-
-"""
-    multiplicationstable(Npos::Integer, Nneg::Integer, Nzero::Integer, base::Tuple)
-
-Generates a multiplication table for the Clifford algebra with the specified signature and base vectors.
-"""
-function multiplicationtable(Npos::Integer, Nneg::Integer, Nzero::Integer, base::Tuple)
-    N = Npos + Nneg + Nzero
-    K = 2^N
-    @assert length(base) == K
-    M = Matrix{Tuple}(undef, K, K)
-    for kl = 1:K, kr = 1:K
-        M[kl, kr] = basevectorproduct(Npos, Nneg, base, kl, kr)
+function _Basis(Np::Int, Nn::Int, Nz::Int, S::Tuple{Vararg{Symbol}} = ntuple(i -> Symbol(:e, i), Np + Nn + Nz))
+    N = Np + Nn + Nz
+    N <= 60 || throw(ArgumentError("Algebras of order above 60 are not supported."))
+    blades = _basis_blades(N)
+    masks = [foldl((m, i) -> m | (UInt64(1) << (i - 1)), b; init = UInt64(0)) for b in blades]
+    signs = [isempty(b) ? 1 : levicivita(sortperm(b)) for b in blades]
+    index = zeros(Int, length(blades))
+    for (k, m) in enumerate(masks)
+        index[m + 1] = k
     end
-    ntuple(row -> ntuple(col -> M[row, col], K), K)
+    metric = [i <= Np ? 1 : i <= Np + Nn ? -1 : 0 for i in 1:N]
+    symbols = [isempty(b) ? Symbol(:𝟏) : Symbol(map(i -> S[i], b)...) for b in blades]
+    symbolindex = Dict(sym => k for (k, sym) in enumerate(symbols))
+    _Basis(blades, masks, signs, index, metric, symbols, symbolindex)
+end
+
+# Number of transpositions needed to bring the ascending blades a and b into ascending order.
+function _reordersign(a::UInt64, b::UInt64)
+    a >>= 1
+    n = 0
+    while !iszero(a)
+        n += count_ones(a & b)
+        a >>= 1
+    end
+    iseven(n) ? 1 : -1
+end
+
+function _baseproduct(B::_Basis, i::Integer, j::Integer)
+    ma = B.masks[i]
+    mb = B.masks[j]
+    s = _reordersign(ma, mb) * B.signs[i] * B.signs[j]
+    common = ma & mb
+    while !iszero(common)
+        s *= B.metric[trailing_zeros(common) + 1]
+        common &= common - one(common)
+    end
+    k = B.index[(ma ⊻ mb) + 1]
+    (k, s * B.signs[k])
+end
+
+_basegrade(B::_Basis, n::Integer) = count_ones(B.masks[n])
+_basereverse(B::_Basis, n::Integer) = iseven(_basegrade(B, n) ÷ 2) ? 1 : -1
+
+"""
+    multiplicationtable(B::_Basis)
+
+Generates the multiplication table of the basis: entry `[l, r]` is the tuple of basis index and coefficient of the product of basis elements `l` and `r`.
+"""
+function multiplicationtable(B::_Basis)
+    K = length(B.masks)
+    [_baseproduct(B, kl, kr) for kl in 1:K, kr in 1:K]
 end
 
 """
@@ -76,6 +102,17 @@ struct CliffordAlgebra{Np,Nn,Nz,S}
         new{Npos,Nneg,Nzero,BaseSymbols}()
     end
 end
+
+# Generated so the basis is a per-type compile-time constant. Generators may call this,
+# unlike a global cache, because it does not depend on mutable global state.
+@generated function _basis(::Type{CA}) where {Np,Nn,Nz,S,CA<:CliffordAlgebra{Np,Nn,Nz,S}}
+    B = _Basis(Np, Nn, Nz, S)
+    :($B)
+end
+_basis(ca::CliffordAlgebra) = _basis(typeof(ca))
+
+# Basis index of the blade named `name`, or 0 if there is none.
+_baseindex(CA::Type{<:CliffordAlgebra}, name::Symbol) = get(_basis(CA).symbolindex, name, 0)
 
 """
     CliffordAlgebra(N::Integer)
@@ -187,7 +224,7 @@ Returns the internal basis table of the algebra.
 # The table depends only on the order. Generating it per type embeds it as a
 # compile-time constant without storing it in the type itself.
 @generated function basetable(::Type{CA}) where {CA<:CliffordAlgebra}
-    bt = adaptbasefordual(enumeratebase(order(CA)))
+    bt = Tuple(Tuple(b) for b in _basis(CA).blades)
     :($bt)
 end
 basetable(ca::CliffordAlgebra) = basetable(typeof(ca))
@@ -196,12 +233,13 @@ basetable(ca::CliffordAlgebra) = basetable(typeof(ca))
     multtable(::CliffordAlgebra)
     multtable(::Type{<:CliffordAlgebra})
 
-Returns the internal multiplication table of the geometric product of the algebra.
+Returns the internal multiplication table of the geometric product of the algebra as a matrix
+whose entry `[l, r]` is the tuple of basis index and coefficient of the product of basis elements `l` and `r`.
 Multiplication tables are cached per algebra type to avoid recomputation.
 """
-function multtable(::Type{CA}) where {Np,Nn,Nz,CA<:CliffordAlgebra{Np,Nn,Nz}}
+function multtable(::Type{CA}) where {CA<:CliffordAlgebra}
     get!(_multtable_cache, CA) do
-        multiplicationtable(Np, Nn, Nz, basetable(CA))
+        multiplicationtable(_basis(CA))
     end
 end
 multtable(ca::CliffordAlgebra) = multtable(typeof(ca))
@@ -212,7 +250,7 @@ multtable(ca::CliffordAlgebra) = multtable(typeof(ca))
 
 Returns a tuple holding the basis index and the scalar coefficient of the geometric product of the two basis vectors with indices nleft and nright.
 """
-baseproduct(CA::Type{<:CliffordAlgebra{Np,Nn}}, nleft::Integer, nright::Integer) where {Np,Nn} = basevectorproduct(Np, Nn, basetable(CA), nleft, nright)
+baseproduct(CA::Type{<:CliffordAlgebra}, nleft::Integer, nright::Integer) = _baseproduct(_basis(CA), nleft, nright)
 baseproduct(ca::CliffordAlgebra, nleft::Integer, nright::Integer) = baseproduct(typeof(ca), nleft, nright)
 
 """
@@ -276,7 +314,7 @@ character(ca::CliffordAlgebra) = character(typeof(ca))
 
 Returns the grade of the n-th basis multivector of the algebra.
 """
-basegrade(CA::Type{<:CliffordAlgebra}, n::Integer) = length(basetable(CA)[n])
+basegrade(CA::Type{<:CliffordAlgebra}, n::Integer) = _basegrade(_basis(CA), n)
 basegrade(ca::CliffordAlgebra, n::Integer) = basegrade(typeof(ca), n)
 
 """
@@ -285,7 +323,7 @@ basegrade(ca::CliffordAlgebra, n::Integer) = basegrade(typeof(ca), n)
 
 Returns the sign change of the n-th basis multivector under reversal.
 """
-basereverse(CA::Type{<:CliffordAlgebra}, n::Integer) = (-1)^(basegrade(CA, n) ÷ 2)
+basereverse(CA::Type{<:CliffordAlgebra}, n::Integer) = _basereverse(_basis(CA), n)
 basereverse(ca::CliffordAlgebra, n::Integer) = basereverse(typeof(ca), n)
 
 """
@@ -296,12 +334,7 @@ Returns the symbol used for the n-th basis multivector of the algebra.
 """
 function basesymbol(CA::Type{<:CliffordAlgebra}, n::Integer)
     @assert 1 <= n <= dimension(CA)
-    s = basetable(CA)[n]
-    if isempty(s)
-        Symbol(:𝟏)
-    else
-        Symbol(map(i -> basesymbols(CA)[i], s)...)
-    end
+    _basis(CA).symbols[n]
 end
 
 basesymbol(ca::CliffordAlgebra, n::Integer) = basesymbol(typeof(ca), n)
@@ -322,7 +355,7 @@ function cayleytable(io::IO, CA::Type{<:CliffordAlgebra})
     table = Matrix{String}(undef, dim, dim)
     for col = 1:dim
         for row = 1:dim
-            baseidx, coeff = mt[row][col]
+            baseidx, coeff = mt[row, col]
             @assert coeff in (-1, 0, 1)
             if baseidx == 1
                 table[row, col] = coeff == -1 ? "-1" : coeff == 1 ? "+1" : "0"
