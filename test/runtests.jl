@@ -297,6 +297,22 @@ import LinearAlgebra.SingularException
         @test exp(x) * exp(-x) ≈ 1
     end
 
+    @testset "exp general case precision" begin
+        cl2 = CliffordAlgebra(2)
+        setprecision(BigFloat, 256) do
+            a = BigFloat("0.2")*cl2.e1 + BigFloat("0.3")*cl2.e1e2
+            t = sqrt(BigFloat("0.05"))
+            @test maximum(abs, vector(exp(a) - (cos(t) + (sin(t)/t)*a))) < 1e-70
+        end
+        @test eltype(@inferred exp(0.2f0*cl2.e1 + 0.3f0*cl2.e1e2)) == Float32
+
+        for ca in (CliffordAlgebra(4), CliffordAlgebra(2,1,1), CliffordAlgebra(3,1,0))
+            x = sum(3*sin(i)*basevector(ca, i) for i in 1:dimension(ca))
+            ref = exp(matrix(x))[:, 1]
+            @test vector(exp(x)) ≈ ref rtol = 1e-12
+        end
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),

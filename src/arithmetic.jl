@@ -800,8 +800,17 @@ function expr_exp(::Type{mv}) where {mv <: MultiVector}
                     error("Internal error. Expected base vector to square to -1, 0 or 1")
                 end
             else
-                # brute force series calculation required
-                push!(prodexpr.args, :(exp_fallback2($ncsetmvexpr)))
+                # General case: series evaluation on a basis closed under multiplication,
+                # so that all intermediate products share one type.
+                closure = _product_closure(ca, ncset)
+                CA = Algebra(mv)
+                T = eltype(mv)
+                padded = Expr(:tuple, map(closure) do i
+                    k = i in ncset ? findfirst(isequal(i), bi) : nothing
+                    isnothing(k) ? :(zero($T)) : :(coefficients(mv)[$k])
+                end...)
+                BIc = Tuple(closure)
+                push!(prodexpr.args, :(exp_series(MultiVector{$CA, $T, $BIc, $(length(BIc))}($padded))))
             end
         end
     end
@@ -848,14 +857,47 @@ function exp_fallback(mv::MultiVector; order::Integer = 32)
 end
 
 
-function exp_fallback2(mv::MultiVector; order::Integer = 16)
-    s = inv(2.0^order)
-    x = mv * s
-    h = 1 + x * (x * (x * inv(6) + inv(2)) + 1)
-    for n = 1:order
-        h *= h
+"""
+    exp_series(x::MultiVector)
+
+Exponential by scaling and squaring with an adaptive Taylor series evaluated in the
+floating-point type of the coefficients. The basis of `x` must contain the scalar and be
+closed under multiplication, which keeps every intermediate result the same type.
+"""
+function exp_series(x::MultiVector)
+    T = float(eltype(x))
+    # Each basis blade acts on the algebra with operator norm at most one, so the
+    # coefficient 1-norm bounds the norm of x. Scale it below 1/2.
+    l1 = T(sum(abs, coefficients(x)))
+    s = iszero(l1) || !isfinite(l1) ? 0 : max(0, exponent(l1) + 2)
+    y = x * ldexp(one(T), -s)
+    term = y * zero(T) + one(T)
+    result = term
+    for k in 1:1000
+        term = term * y * inv(T(k))
+        result += term
+        sum(abs, coefficients(term)) > eps(T) * sum(abs, coefficients(result)) || break
     end
-    h
+    for _ in 1:s
+        result *= result
+    end
+    result
+end
+
+function _product_closure(ca, indices)
+    closure = union(Int[1], indices)
+    changed = true
+    while changed
+        changed = false
+        for i in copy(closure), j in copy(closure)
+            k, c = baseproduct(ca, i, j)
+            if !iszero(c) && !(k in closure)
+                push!(closure, k)
+                changed = true
+            end
+        end
+    end
+    sort!(closure)
 end
 
 
