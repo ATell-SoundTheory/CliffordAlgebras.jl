@@ -3,7 +3,8 @@
 import Base.+, Base.-, Base.*, Base./, Base.\, Base.//
 import Base.inv, Base.adjoint, Base.exp
 using LinearAlgebra
-import LinearAlgebra: norm
+# `⋅` is LinearAlgebra's dot (`⋅ === dot`); extending it avoids a name clash when both packages are loaded.
+import LinearAlgebra: norm, ⋅
 # Julia <= 1.6 does not define LinearAlgebra.norm_sqr; conditionally import or define a stub
 if isdefined(LinearAlgebra, :norm_sqr)
     import LinearAlgebra: norm_sqr
@@ -290,6 +291,10 @@ See also: [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`*`](@ref)
 
 Compute the "fat dot" product between multivectors `a` and `b`.
 
+This extends `LinearAlgebra.⋅` (an alias of `LinearAlgebra.dot`), so `⋅` can be used
+together with LinearAlgebra. Note that for multivectors `dot(a, b)` therefore also returns
+the fat dot product, which is a multivector rather than a scalar inner product.
+
 The fat dot product is the symmetric part of the geometric product, extracting
 components where the grade difference is minimized. It's related to the 
 generalized inner product in geometric algebra.
@@ -326,7 +331,6 @@ See also: [`∧`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`⋆`](@ref)
 @inline (⋅)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = fatdotprod(a, b)
 (⋅)(a::MultiVector{CA}, b::Real) where {CA} = mul_with_scalar(b,a)
 (⋅)(a::Real, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
-(⋅)(a::Real, b::Real) = a * b
 
 
 """

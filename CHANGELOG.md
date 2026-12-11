@@ -8,6 +8,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Feature: user-defined bases. `Basis(ca, :name => vector, ...)` or `Basis(ca, names, A)` describes another basis of the generating vector space, with exact rational conversion when possible. `BasedMultiVector` presents multivectors in such a basis: arithmetic is computed canonically without overhead, while coefficients, display, `pseudoscalar`, `dual` and `∨` refer to the chosen basis. `canonical(x)` and `b(x)` convert between bases; equality and hashing are basis-independent.
 - Feature: `CliffordAlgebra(G, names)` creates the algebra of an arbitrary symmetric metric `G`, diagonalized exactly over the rationals whenever possible (e.g. conformal or projective metrics).
 - Feature: `AbstractMultiVector` supertype, and `mv // n` for exact rational scaling.
+- Fix: `⋅` now extends `LinearAlgebra.⋅` (alias of `LinearAlgebra.dot`) instead of defining a separate function, so loading both packages no longer makes `⋅` ambiguous. For multivectors, `dot(a, b)` therefore also returns the fat dot product. The method `⋅(::Real, ::Real)` was removed; LinearAlgebra already provides it.
 
 ## 0.2.0 - 2026-12-11
 

@@ -18,6 +18,15 @@ Pkg.develop(path="/absolute/path/to/CliffordAlgebras.jl")
 
 Minimum Julia version: 1.6.
 
+## Can I use `⋅` together with LinearAlgebra?
+
+Yes. CliffordAlgebras extends `LinearAlgebra.⋅` rather than defining its own function, so
+`using LinearAlgebra, CliffordAlgebras` works: `⋅` computes the fat dot product for
+multivectors and the usual dot product for arrays. Because `⋅` and `LinearAlgebra.dot` are
+the same function, `dot(a, b)` on multivectors also returns the fat dot product. That is a
+multivector, not a scalar inner product, so don't pass multivectors to generic code that
+expects `dot` to be an inner product.
+
 ## How do I type Unicode operators like ∧ ⋅ ⨼ ⨽ ×₋ ≀ ?
 
 Use Julia's LaTeX-style tab completions in the REPL and many editors:

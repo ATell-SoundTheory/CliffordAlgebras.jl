@@ -6,6 +6,7 @@ include("aqua.jl")
 # Allow CI to run an Aqua-only job by setting AQUA_ONLY=true.
 # When AQUA_ONLY is set, skip the main testsets to avoid duplication.
 const AQUA_ONLY = get(ENV, "AQUA_ONLY", "false") == "true"
+import LinearAlgebra
 import LinearAlgebra.SingularException
 
 @testset "CliffordAlgebras.jl" begin
@@ -355,6 +356,13 @@ import LinearAlgebra.SingularException
         @test x isa AbstractMultiVector
         @test eltype(x) == Rational{Int}
         @test coefficient(x, :e2) == -3//2
+    end
+
+    @testset "⋅ extends LinearAlgebra" begin
+        @test CliffordAlgebras.:⋅ === LinearAlgebra.:⋅
+        cl3 = CliffordAlgebra(3)
+        @test (cl3.e1 + cl3.e2) ⋅ (2cl3.e1) == 2
+        @test LinearAlgebra.dot([1, 2], [3, 4]) == 11 && 2 ⋅ 3 == 6
     end
 
     @testset "sparse constructor validation" begin

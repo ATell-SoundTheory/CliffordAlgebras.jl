@@ -82,7 +82,7 @@ julia> cga = CliffordAlgebra(:CGA3D);
 
 julia> b = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3, :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊);
 
-julia> x = 1b.e1 + 2b.e2; X = x + scalar(x * x) // 2 * b.e∞ + b.e₀;  # conformal point
+julia> x = 1b.e1 + 2b.e2; X = x + (x ⋅ x) // 2 * b.e∞ + b.e₀;  # conformal point
 
 julia> X.e∞, iszero(X * X), canonical(X) == X, b(cga.e₊) isa BasedMultiVector
 (5//2, true, true, true)
