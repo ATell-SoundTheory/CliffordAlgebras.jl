@@ -692,9 +692,7 @@ It may take advantage of commuting base vectors and split off exponential factor
 Calling prune or grade before exp may help to find the best algorithm for the exponential evaluation.
 """
 
-@generated function exp(mv::MultiVector)
-    expr_exp(mv)
-end
+# Generator helpers must be defined before the generated function that calls them.
 function expr_exp(@nospecialize(mv::Type))
     # 1. Identify (optimal) subsets of base vectors so that all vectors in such a set commute with all vectors outside the set. 
     B = _basis(Algebra(mv))::_Basis
@@ -770,6 +768,25 @@ function expr_exp(@nospecialize(mv::Type))
     :(@inbounds $prodexpr)
 end
 
+function _product_closure(B::_Basis, indices)
+    closure = union(Int[1], indices)
+    changed = true
+    while changed
+        changed = false
+        for i in copy(closure), j in copy(closure)
+            k, c = _baseproduct(B, i, j)
+            if !iszero(c) && !(k in closure)
+                push!(closure, k)
+                changed = true
+            end
+        end
+    end
+    sort!(closure)
+end
+
+@generated function exp(mv::MultiVector)
+    expr_exp(mv)
+end
 function inv0(x)
     y = inv(x)
     ifelse(iszero(x), zero(y), y)
@@ -837,21 +854,6 @@ function exp_series(x::MultiVector)
     result
 end
 
-function _product_closure(B::_Basis, indices)
-    closure = union(Int[1], indices)
-    changed = true
-    while changed
-        changed = false
-        for i in copy(closure), j in copy(closure)
-            k, c = _baseproduct(B, i, j)
-            if !iszero(c) && !(k in closure)
-                push!(closure, k)
-                changed = true
-            end
-        end
-    end
-    sort!(closure)
-end
 
 
 """

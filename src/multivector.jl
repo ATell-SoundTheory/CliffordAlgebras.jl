@@ -83,31 +83,6 @@ isone(mv::MultiVector) =
     
 (==)(a::MultiVector, b::MultiVector) = false
 
-@generated function (==)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA}
-    bia = baseindices(a)
-    bib = baseindices(b)
-    bi = union(bia,bib)
-    cond = foldr( (exl,exr) -> Expr(:&&, exl, exr), (
-        begin
-            ka = findfirst(isequal(i), bia)
-            kb = findfirst(isequal(i), bib)
-            if isnothing(ka)
-                :(iszero(cb[$kb]))
-            elseif isnothing(kb)
-                :(iszero(ca[$ka]))
-            else
-                :(ca[$ka] == cb[$kb])
-            end
-        end
-        for i in bi
-    ))
-    quote
-        ca = coefficients(a)
-        cb = coefficients(b)
-        return $cond    
-    end
-end
-
 (==)(a::MultiVector{CA,Ta,BI}, b::MultiVector{CA,Tb,BI}) where {CA,Ta,Tb,BI} = coefficients(a) == coefficients(b)
 
 (==)(a::MultiVector{CA}, b::Real) where CA = a == MultiVector(CA, b)
@@ -220,6 +195,32 @@ Returns the indices for the sparse MultiVector basis.
 """
 baseindices(::Type{<:MultiVector{CA,T,BI}}) where {CA,T,BI} = BI
 baseindices(mv::MultiVector) = baseindices(typeof(mv))
+
+# Defined after the accessors its generator uses.
+@generated function (==)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA}
+    bia = baseindices(a)
+    bib = baseindices(b)
+    bi = union(bia,bib)
+    cond = foldr( (exl,exr) -> Expr(:&&, exl, exr), (
+        begin
+            ka = findfirst(isequal(i), bia)
+            kb = findfirst(isequal(i), bib)
+            if isnothing(ka)
+                :(iszero(cb[$kb]))
+            elseif isnothing(kb)
+                :(iszero(ca[$ka]))
+            else
+                :(ca[$ka] == cb[$kb])
+            end
+        end
+        for i in bi
+    ))
+    quote
+        ca = coefficients(a)
+        cb = coefficients(b)
+        return $cond    
+    end
+end
 
 convert(T::Type{<:Real}, mv::MultiVector{CA,Tmv,(1,),1}) where {CA,Tmv} =
     convert(T, coefficients(mv)[1])

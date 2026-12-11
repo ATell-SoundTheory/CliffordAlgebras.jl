@@ -33,7 +33,9 @@ include("docs/make.jl")
 
 ## Notes on precompilation
 
-We include a small `PrecompileTools` workload in `src/precompile.jl` to reduce first-call latency without slowing precompilation. Keep it lightweight; avoid calling heavy or world-age-sensitive paths.
+`src/precompile.jl` contains a `PrecompileTools` workload covering common operations in a Euclidean, a projective and a conformal algebra. Because code generation is shared across algebras, it reduces first-call latency for all algebras. Keep it fast to run.
+
+Generated functions run their generators in the world age in which they were defined, so any helper a generator calls must be defined *before* the `@generated` function. The precompile workload catches violations of this rule.
 
 ## Reporting issues
 
