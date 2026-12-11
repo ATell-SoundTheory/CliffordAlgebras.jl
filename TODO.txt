@@ -14,4 +14,5 @@ Demo / gallery ideas (graphical output, e.g. demos/ folder + docs Gallery page):
   STA Lorentz boosts / field of a moving charge, rotor interpolation vs Euler angles, robot-arm kinematics with motors.
 - Done (demos/): signature-trio Mandelbrot + Cl(2) signature morph, Newton fractals across signatures, CGA Apollonian gasket.
 - Done: Schottky group limit set (CGA versors), PGA motor tree, docs Gallery page.
+- Done: ray-marched quaternion Julia set with KernelAbstractions (CPU and Metal GPU), 4D slice animation.
 - Next: 3D Apollonian sphere packing (CGA3D), PGA ray tracer, rigid-body dynamics animation, STA boosts.

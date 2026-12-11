@@ -26,6 +26,7 @@ julia --project=demos -t auto demos/signature_mandelbrot.jl
 | `apollonian_cga.jl` | An Apollonian gasket generated purely with conformal geometric algebra in Cl(3,1): circles are vectors, the circle through three points is the dual of their outer product, and circle inversion is the sandwich product `D ≀ S`. |
 | `schottky_cga.jl` | The limit set of a Schottky group ("Indra's Pearls"): each Möbius generator is a versor `V = L * C` (a reflection after an inversion), applied by sandwiching and inverted by reversion. |
 | `motor_tree.jl` | A 3D fractal tree in PGA3D: every branch frame is the parent motor times a translator and two rotors, like a kinematic chain, and branches are sandwiches `M ≀ P` of a segment. |
+| `raymarch_quaternion_julia.jl` | A ray-marched 3D slice of a 4D quaternion Julia set (`CliffordAlgebra(:Quaternions)`), shaded with distance-field normals, soft shadows and an orbit trap. The KernelAbstractions kernel uses multivector arithmetic directly and runs on CPU threads or, with `--gpu`, on an Apple GPU via Metal (0.76 s vs 7 ms per 1600×1000 frame on an M1 Max). `--animate` renders the slice sweeping through the fourth dimension. |
 
 `cga2d.jl` contains the small set of conformal helpers (points, circles, lines) shared by the
 CGA demos.
@@ -33,3 +34,11 @@ CGA demos.
 Stills of all demos are shown on the Gallery page of the documentation. To refresh them,
 re-run the demos and convert the images in `demos/output/` to the JPEGs in
 `docs/src/assets/gallery/` (e.g. with `sips -s format jpeg --resampleWidth 1500` on macOS).
+
+### GPU rendering
+
+`raymarch_quaternion_julia.jl --gpu` uses Metal.jl (Apple silicon). The kernel is written
+with KernelAbstractions.jl, so other GPUs only need a different backend: add CUDA.jl (or
+AMDGPU.jl) to the demos environment and replace `MetalBackend()` with `CUDABackend()` (or
+`ROCBackend()`). GPU code uses `Float32` multivectors, because many GPUs lack `Float64`.
+

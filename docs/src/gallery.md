@@ -62,3 +62,17 @@ parent frame times a translator and two rotors,
 `M_child = M_parent * T_z(len) * R_z(φ) * R_x(tilt)`, as in a kinematic chain. Branches are
 the images `M ≀ P` of a segment.
 ([`motor_tree.jl`](https://github.com/ATell-SoundTheory/CliffordAlgebras.jl/blob/master/demos/motor_tree.jl))
+
+## A ray-marched quaternion Julia set on the GPU
+
+![A ray-marched 3D slice of a quaternion Julia set](assets/gallery/quaternion_julia.jpg)
+
+A 3D slice of the 4D Julia set of `q ↦ q² + c` in the quaternions
+`CliffordAlgebra(:Quaternions)`, rendered by sphere tracing with the distance estimate
+`½ |q| log|q| / |q′|`. Multivectors are small immutable structs whose products compile to
+straight-line arithmetic. The same KernelAbstractions kernel therefore runs on CPU threads or,
+unchanged, on the GPU in `Float32`. A 1600×1000 frame takes 0.76 s on 8 CPU threads and 7 ms
+on an Apple M1 Max GPU (Metal). The demo can also animate the slice moving through the fourth
+dimension.
+([`raymarch_quaternion_julia.jl`](https://github.com/ATell-SoundTheory/CliffordAlgebras.jl/blob/master/demos/raymarch_quaternion_julia.jl))
+
