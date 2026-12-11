@@ -143,7 +143,7 @@ end
         halfway = normalize3(add(s.light, scale(rd, -one(T))))
         specular = max(dot3(n, halfway), zero(T))^T(40)
         occlusion = one(T) - T(steps) / T(s.maxsteps)
-        ambient = T(0.18) + T(0.12) * n[2]
+        ambient = T(0.18) + T(0.12) * n[3]  # sky light from +z, the world up axis
         lit = (ambient * occlusion + T(1.1) * diffuse)
         col = (base[1] * lit + T(0.6) * specular * diffuse,
                base[2] * lit + T(0.6) * specular * diffuse,
