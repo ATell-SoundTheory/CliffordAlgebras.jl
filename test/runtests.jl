@@ -59,6 +59,17 @@ import LinearAlgebra.SingularException
         @test !isapprox(alg.e1, 1, atol=1)
         @test isapprox(1, alg.e1, atol=2)
         @test !isapprox(1, alg.e1, atol=1)
+
+        z = zero(alg.e1)
+        @test z ≈ z
+        @test isapprox(alg.e1, alg.e1 + 1; atol = 1)
+        @test !isapprox(alg.e1, alg.e1 + 1e-9; atol = 1e-12)
+        inf = MultiVector(alg, Inf)
+        @test inf ≈ inf
+        @test !(inf ≈ -inf)
+        nan = MultiVector(alg, NaN)
+        @test !(nan ≈ nan)
+        @test isapprox(nan, nan; nans = true)
     end
     @testset "Algebra" begin
         @test CliffordAlgebra(1,0,0) == CliffordAlgebra(1)

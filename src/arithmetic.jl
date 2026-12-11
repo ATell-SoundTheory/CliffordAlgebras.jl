@@ -502,30 +502,33 @@ function norm(mv::MultiVector{CA}) where CA
     end
 end
 
-function default_atol(mv1, mv2)
+function default_rtol(mv1, mv2, atol)
     T = promote_type(eltype(mv1), eltype(mv2))
-    zero(T)
-end
-function default_rtol(mv1, mv2)
-    T = promote_type(eltype(mv1), eltype(mv2))
-    sqrt(eps(float(T)))
+    atol > 0 ? zero(float(T)) : sqrt(eps(float(T)))
 end
 
 """
-    isapprox(mv1::MultiVector, mv2::MultiVector; kw...)
+    isapprox(mv1::MultiVector, mv2::MultiVector; atol = 0, rtol = atol > 0 ? 0 : √eps, nans = false)
 
-Check if `mv1` and `mv2` belong to the same algebra and their coefficients
-are close.
+Check if `mv1` and `mv2` belong to the same algebra and their coefficients are close,
+following the semantics of `isapprox` for arrays: `norm(mv1 - mv2) <= max(atol, rtol*max(norm(mv1), norm(mv2)))`,
+where the norm is the Euclidean norm of the coefficients. If the difference is not finite,
+the coefficients are compared individually.
 """
-function Base.isapprox(mv1::MultiVector, mv2::MultiVector; 
-        atol=default_atol(mv1, mv2),
-        rtol=default_rtol(mv1, mv2),
+function Base.isapprox(mv1::MultiVector, mv2::MultiVector;
+        atol::Real = 0,
+        rtol::Real = default_rtol(mv1, mv2, atol),
+        nans::Bool = false,
 )
-    algebra(mv1) === algebra(mv2) || return false
-    n1 = norm(coefficients(mv1))
-    n2 = norm(coefficients(mv2))
-    n12 = norm(coefficients(mv1 - mv2))
-    n12 < max(atol, rtol*max(n1,n2))
+    Algebra(mv1) === Algebra(mv2) || return false
+    mv1 == mv2 && return true
+    d = norm(coefficients(mv1 - mv2))
+    if isfinite(d)
+        return d <= max(atol, rtol * max(norm(coefficients(mv1)), norm(coefficients(mv2))))
+    end
+    all(union(baseindices(mv1), baseindices(mv2))) do i
+        isapprox(coefficient(mv1, i), coefficient(mv2, i); atol = atol, rtol = rtol, nans = nans)
+    end
 end
 function Base.isapprox(mv::MultiVector, x::Real; kw...)
     CA = Algebra(mv)

@@ -8,6 +8,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - Fix: `exp` grouped overlapping non-commuting basis elements more than once, producing incorrect results for some multivectors.
 - Fix: `isequal` and `hash` for `MultiVector` now satisfy Julia's contract: they ignore explicit zero coefficients, treat `NaN` as equal to itself, distinguish `-0.0`, and hash scalar-only multivectors like their scalar.
 - Fix: `inv` no longer prunes small but significant coefficients from the result, validates the solve with a scale- and precision-aware tolerance, and is now type-stable.
+- Fix: `isapprox` for `MultiVector` follows Base semantics: inclusive tolerance (so `zero ≈ zero`), `rtol` defaults to zero when `atol > 0`, equal infinities compare approximately equal, and the `nans` keyword is supported.
 
 ## 0.1.4 - 2025-09-21
 - Feature: PrettyTables integration via optional package extension; core now has a Unicode fallback renderer for `signaturetable` and `cayleytable`.
