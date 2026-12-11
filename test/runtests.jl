@@ -127,6 +127,13 @@ import LinearAlgebra.SingularException
         @test String(take!(io)) == "┌───────┬──────────────┬───────┐\n│  +1   │  +e1    +e2  │ +e1e2 │\n├───────┼──────────────┼───────┤\n│  +e1  │  +1    +e1e2 │  +e2  │\n│  +e2  │ -e1e2   +1   │  -e1  │\n├───────┼──────────────┼───────┤\n│ +e1e2 │  -e2    +e1  │  -1   │\n└───────┴──────────────┴───────┘\n"
     end
 
+    @testset "concurrent multtable" begin
+        algebras = [CliffordAlgebra(n) for n in 1:4]
+        tasks = [Threads.@spawn(CliffordAlgebras.multtable(typeof(algebras[mod1(i, 4)]))) for i in 1:32]
+        tables = fetch.(tasks)
+        @test all(tables[i] === CliffordAlgebras.multtable(typeof(algebras[mod1(i, 4)])) for i in 1:32)
+    end
+
     @testset "table backends" begin
         cl2 = CliffordAlgebra(2)
         function render(backend, f)

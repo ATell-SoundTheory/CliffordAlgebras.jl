@@ -5,8 +5,10 @@ import Combinatorics.levicivita
 
 """
 Internal cache for multiplication tables keyed by the CliffordAlgebra type.
+Access is guarded by `_multtable_lock`.
 """
 const _multtable_cache = IdDict{DataType, Any}()
+const _multtable_lock = ReentrantLock()
 
 """
     _Basis
@@ -238,8 +240,8 @@ whose entry `[l, r]` is the tuple of basis index and coefficient of the product 
 Multiplication tables are cached per algebra type to avoid recomputation.
 """
 function multtable(::Type{CA}) where {CA<:CliffordAlgebra}
-    get!(_multtable_cache, CA) do
-        multiplicationtable(_basis(CA))
+    lock(_multtable_lock) do
+        get!(() -> multiplicationtable(_basis(CA)), _multtable_cache, CA)
     end
 end
 multtable(ca::CliffordAlgebra) = multtable(typeof(ca))
