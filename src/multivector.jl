@@ -26,6 +26,7 @@ struct MultiVector{CA,T,BI,K} <: AbstractMultiVector
 end
 
 """
+    MultiVector(::CliffordAlgebra, BI::NTuple{K,Integer}, c::NTuple{K,Union{Real,Complex}})
     MultiVector(::Type{<:CliffordAlgebra}, BI::NTuple{K,Integer}, c::NTuple{K,Union{Real,Complex}})
 
 Creates a sparse MultiVector with coefficients `c` for the basis indices `BI`.
@@ -50,6 +51,9 @@ function MultiVector(
         MultiVector{CA,Tc,convert(NTuple{K,Int}, BI[p]),K}(convert(NTuple{K,Tc}, c[p]))
     end
 end
+
+MultiVector(ca::CliffordAlgebra, BI::NTuple{K,<:Integer}, c::NTuple{K,_Scalar}) where {K} =
+    MultiVector(typeof(ca), BI, c)
 
 """
     MultiVector(::CliffordAlgebra, a::Union{Real,Complex})

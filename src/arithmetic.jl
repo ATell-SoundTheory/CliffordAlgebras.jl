@@ -515,7 +515,9 @@ Projects the MultiVector onto k-vectors. Similar to grade(mv,k), but uses
 @generated function (Λᵏ)(mv::MultiVector{CA}, ::Val{k}) where {CA,k}
     indexbounds =
         1 .+ (0, cumsum(ntuple(i -> binomial(order(CA), i - 1), 1 + order(CA)))...)
-    @assert 0 < k + 1 < length(indexbounds) "k out of bounds."
+    k >= 0 || throw(ArgumentError("grade must be nonnegative, got $k."))
+    # there are no k-vectors above the order of the algebra
+    k > order(CA) && return :(MultiVector($CA, zero($(eltype(mv)))))
     bi_low = indexbounds[k+1]
     bi_high = indexbounds[k+2] - 1
     s = findall(i -> i >= bi_low && i <= bi_high, baseindices(mv))

@@ -113,6 +113,27 @@ function _cl_stage!(x::_SymMV, vars, temps)
     x
 end
 
+# The canonical multivector type of an operand type (a BasedMultiVector is evaluated through
+# its canonical multivector), or the type itself.
+_cl_canonical(A) = A <: BasedMultiVector ? A.parameters[2] : A
+
+# The user-defined basis of the operands, or nothing; mixing bases is an error.
+function _cl_basis(args)
+    Bs = unique([A.parameters[1] for A in args if A <: BasedMultiVector])
+    length(Bs) <= 1 || throw(ArgumentError("@clifford: operands are presented in different bases."))
+    isempty(Bs) ? nothing : Bs[1]
+end
+
+# A blade literal named in the user-defined basis Bs, as its canonical expansion.
+function _cl_basis_blade(Bs, name::Symbol)
+    s = findfirst(==(name), _bdata(Bs).symbols)
+    s === nothing && return nothing
+    x = _basis_blade(Bs, s)
+    all(c -> c isa Union{Integer,Rational}, coefficients(x)) || throw(ArgumentError(
+        "@clifford: blade literals of a basis with floating-point coefficients are not supported; pass `$name` as a variable."))
+    _SymMV(b => _Poly(Int[] => Rational{Int}(c)) for (b, c) in zip(baseindices(x), coefficients(x)))
+end
+
 # Symbolic evaluation of a lowered program node. vars collects the code of each variable;
 # temps, if not nothing, the temporaries of staged evaluation.
 function _cl_eval(node, CA, B::_Basis, args, vars::Vector{Any}, temps = nothing)
@@ -124,13 +145,16 @@ function _cl_eval(node, CA, B::_Basis, args, vars::Vector{Any}, temps = nothing)
         return _smv_const(node[2])
     elseif head === :sym
         i, name = node[2], node[3]
-        A = args[i]
+        A = _cl_canonical(args[i])
         if A <: MultiVector
             return _SymMV(b => _Poly([_cl_var!(vars, :($(Symbol(:c_, i))[$k]))] => 1 // 1)
                           for (k, b) in enumerate(baseindices(A)))
         elseif A <: _Scalar
             return _SymMV(1 => _Poly([_cl_var!(vars, :(args[$i]))] => 1 // 1))
         elseif A === Nothing
+            Bs = _cl_basis(args)
+            lit = Bs === nothing ? nothing : _cl_basis_blade(Bs, name)
+            lit === nothing || return lit
             bs = _cl_blade(CA, name)
             bs === nothing && throw(ArgumentError(
                 "@clifford: `$name` is neither a defined variable nor a basis blade of Cl$(signature(CA))."))
@@ -197,7 +221,7 @@ function _cl_polyexpr(p::_Poly, vars)
 end
 
 function _cl_algebra(ca, args)
-    CAs = unique([A.parameters[1] for A in args if A <: MultiVector])
+    CAs = unique([A.parameters[1] for A in map(_cl_canonical, args) if A <: MultiVector])
     ca !== Nothing && push!(CAs, ca <: CliffordAlgebra ? ca : ca.parameters[1])
     CAs = unique(CAs)
     length(CAs) == 1 || throw(ArgumentError(isempty(CAs) ?
@@ -249,19 +273,22 @@ end
     x, xvars, xtemps = usestaged ? (staged, svars, livetemps) : (full, vars, Pair{Symbol,_Poly}[])
     polys = [get(x, k, _Poly()) for k in BI]
     rational = any(c -> !isone(denominator(c)), (c for p in Iterators.flatten((polys, last.(xtemps))) for c in values(p)))
-    types = Any[A <: MultiVector ? eltype(A) : A for A in args if A <: Union{MultiVector,_Scalar}]
+    types = Any[A <: MultiVector ? eltype(A) : A for A in map(_cl_canonical, args) if A <: Union{MultiVector,_Scalar}]
     rational && push!(types, Rational{Int})
     T = isempty(types) ? Int : :(promote_type($(types...)))
-    pre = [:($(Symbol(:c_, i)) = coefficients(args[$i])) for (i, A) in enumerate(args) if A <: MultiVector]
+    pre = [A <: BasedMultiVector ? :($(Symbol(:c_, i)) = coefficients(_mv(args[$i]))) :
+           :($(Symbol(:c_, i)) = coefficients(args[$i])) for (i, A) in enumerate(args) if A <: AbstractMultiVector]
+    # results with operands in a user-defined basis are presented in that basis
+    Bs = _cl_basis(args)
+    wrap(e) = Bs === nothing ? e : :(_wrap($Bs, $e))
     tmp = [:($name = $(_cl_polyexpr(p, xvars))) for (name, p) in xtemps]
     coeffs = [:(convert(T, $(_cl_polyexpr(p, xvars)))) for p in polys]
     result = if top
         isempty(BI) ? :(zero(T)) : coeffs[1]
-    elseif astuple
-        isempty(BI) ? :((zero(T),)) : :(($(coeffs...),))
     else
-        isempty(BI) ? :(MultiVector($CA, zero(T))) :
-        :(MultiVector{$CA,T,$(Tuple(BI)),$(length(BI))}(($(coeffs...),)))
+        mv = isempty(BI) ? :(MultiVector($CA, zero(T))) :
+             :(MultiVector{$CA,T,$(Tuple(BI)),$(length(BI))}(($(coeffs...),)))
+        astuple ? (Bs === nothing && !isempty(BI) ? :(($(coeffs...),)) : :(coefficients($(wrap(mv))))) : wrap(mv)
     end
     Expr(:block, Expr(:meta, :inline), :(T = $T), pre..., tmp..., result)
 end
@@ -335,8 +362,10 @@ Supported in fused form: `+`, `-`, `*`, `∧`, `∨`, `⋅`, `⨼`, `⨽`, `⋆`
 `polarize`, `even`, `odd`, `scalar`, `grade(x, k)` and `Λᵏ(x, k)` with a literal `k`, integer
 powers `x^n`, and division by integer literals. Integer and rational literals are exact.
 
-Operands are variables holding multivectors or numbers. Identifiers that are not defined
-are basis blades of the algebra, written as blade names or products of generator names. All
+Operands are variables holding multivectors (also in a user-defined [`Basis`](@ref), whose
+blade names can then be used as literals and in which the result is presented) or numbers.
+Identifiers that are not defined are basis blades of the algebra, written as blade names or
+products of generator names. All
 other subexpressions, e.g. `exp(B)`, `inv(x)`, `x / y` (as `x * inv(y)`) or `R^t`, are
 evaluated normally first and enter the fused expression as operands. The algebra is that of
 the multivector operands, or `ca=algebra` if there are none. If the whole expression is

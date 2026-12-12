@@ -9,42 +9,70 @@
 
 # CliffordAlgebras.jl
 
-A fast, lightweight and easy-to-use Julia package for Clifford Algebras and Geometric Algebras.
-Contributions welcome—see `CONTRIBUTING.md`. See `CHANGELOG.md` for notable changes. Many examples in the docs are doctested.
-If you're contributing, see the Developer Guide in the docs: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/developer/
+A fast, lightweight and easy-to-use Julia package for Clifford algebras and geometric algebras
+of any signature `Cl(p, q, r)`, including degenerate ones such as projective geometric algebra
+(PGA). Multivectors are stored sparsely with their layout in the type, and all products are
+generated as flat, allocation-free code at compile time.
 
-CliffordAlgebras.jl uses compile time code generation, sparse multivector representation and special case identification to handle arbitrary geometric algebras efficiently. Lazy evaluation of expressions is not yet supported.
+Contributions welcome—see `CONTRIBUTING.md` and the [Developer Guide](https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/developer/). See `CHANGELOG.md` for notable changes.
 
-CliffordAlgebras provides a low level implementation that is common to all Clifford algebras. Functions that are specific to certain algebras can be added on top using the tools provided here.
+## Features
 
-Custom bases and metrics: multivectors can be presented in any basis of the generating vector space (for example the conformal null basis `e₀, e∞`) with exact rational conversion, and algebras can be created directly from a symmetric metric with `CliffordAlgebra(G, names)`. Computation always happens in the canonical orthonormal basis, so this adds no runtime overhead.
-
-Optional integrations: PrettyTables is supported via a package extension (Julia 1.9 and later). If PrettyTables is loaded, `cayleytable` and `signaturetable` use it for rendering; otherwise (including on Julia 1.6–1.8, which do not support extensions), a Unicode fallback renderer is used with the same layout tested in CI.
+- **Any algebra**: `CliffordAlgebra(p, q, r)`, named algebras (`:PGA3D`, `:CGA3D`, `:STA`, ...), or an arbitrary symmetric metric; user-defined bases such as the conformal null basis with exact conversion ([custom bases](https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/bases/)).
+- **All the products**: geometric, outer, regressive, inner products and contractions, commutators, sandwich; involutions, complements and the Hodge dual.
+- **Functions**: `exp`, `log`, `sqrt`, real powers and trigonometric functions, with closed forms for rotors, motors and boosts, so `M^t` interpolates rigid motions.
+- **Blades and versors**: invariant bivector decomposition, blade factorization, projection, rejection, join and meet, also in degenerate metrics.
+- **Fused expressions**: `@clifford expr` expands an expression symbolically, cancels terms exactly and computes only what remains.
+- **Number types**: real and complex coefficients of any type, promotion between layouts, `BigFloat`, rationals.
+- **Differentiation, GPUs and batches**: ForwardDiff and Zygote work throughout; multivectors run in GPU kernels; StructArrays store one array per coefficient ([guide](https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/ad_gpu/)).
+- **Convenience**: `@basis` blade bindings, subscript and LaTeX display, Cayley and signature tables.
 
 ## Installation
 
-Install via the Julia package manager:
-
 ```julia
 import Pkg
-Pkg.add(url="https://github.com/ATell-SoundTheory/CliffordAlgebras.jl")
+Pkg.add("CliffordAlgebras")
 ```
 
-Or develop locally during experimentation:
+Minimum Julia version: 1.6. Package extensions (AD rules, StructArrays and PrettyTables support) need Julia 1.9 or later.
 
-```julia
-import Pkg
-Pkg.develop(path="/absolute/path/to/CliffordAlgebras.jl")
+## Quick tour
+
+A rigid motion in 3D projective geometric algebra: a rotation by 90° about the z axis combined
+with a translation along it, applied to points, interpolated, and decomposed.
+
+```
+julia> @basis :PGA3D;
+
+julia> B = π/4 * e1e2 + 0.5 * (e0 ∧ e3);
+
+julia> M = exp(B)
++0.7071067811865476+0.7071067811865476×e1e2-0.3535533905932738×e3e0-0.3535533905932738×e1e2e3e0 ∈ Cl(3, 0, 1)
+
+julia> p = dual(e0 + 2.0 * e1)
++1.0×e1e3e2+2.0×e2e3e0 ∈ Cl(3, 0, 1)
+
+julia> M ≀ p
++1.0000000000000002×e1e3e2-1.0000000000000002×e1e2e0-2.0000000000000004×e1e0e3 ∈ Cl(3, 0, 1)
+
+julia> log(M) ≈ B
+true
+
+julia> M^0.5 ≀ p
++1.0000000000000004×e1e3e2-0.5000000000000002×e1e2e0-1.4142135623730956×e1e0e3+1.4142135623730958×e2e3e0 ∈ Cl(3, 0, 1)
+
+julia> rotation, translation = bivector_split(B);
+
+julia> rotation ≈ π/4 * e1e2, translation ≈ 0.5 * (e0 ∧ e3)
+(true, true)
+
+julia> q = dual(e0 + 1.0 * e2);
+
+julia> @clifford (M ≀ p) ∨ (M ≀ q)
++2.000000000000001×e1e3-1.0000000000000004×e2e3+2.000000000000001×e1e0+1.0000000000000004×e0e2+2.000000000000001×e3e0 ∈ Cl(3, 0, 1)
 ```
 
-Minimum Julia version: 1.6
-
-PrettyTables extension (optional):
-
-```julia
-import Pkg
-Pkg.add("PrettyTables") # enables PrettyTables-backed table rendering via extension
-```
+## Basic operations
 
 Generate a Clifford algebra:
 
@@ -161,13 +189,13 @@ Calculate the inverse of a multivector and divide multivectors:
 
 ``` 
 julia> inv(mv2)
--0.33333333333333326+0.6666666666666665×e1 ∈ Cl(2, 0, 0)
+-0.3333333333333333+0.6666666666666666×e1 ∈ Cl(2, 0, 0)
 
 julia> mv1 / mv2
-+0.9999999999999998-0.6666666666666665×e2-0.33333333333333326×e1e2 ∈ Cl(2, 0, 0)
++1.0-0.6666666666666666×e2-0.3333333333333333×e1e2 ∈ Cl(2, 0, 0)
 
 julia> mv2 \ mv1
-+0.9999999999999998+0.6666666666666665×e2-0.33333333333333326×e1e2 ∈ Cl(2, 0, 0)
++1.0+0.6666666666666666×e2-0.3333333333333333×e1e2 ∈ Cl(2, 0, 0)
 ``` 
 
 Calculate duals and involutions:
@@ -245,7 +273,7 @@ julia> matrix(mv1)
  1.0   2.0  0.0  -1.0
  2.0   1.0  1.0   0.0
  0.0  -1.0  1.0   2.0
- 1.0   0.0  2.0   1.0  
+ 1.0   0.0  2.0   1.0
 
 julia> matrix(mv1)*matrix(mv2) == matrix(mv1*mv2)
 true
@@ -307,3 +335,5 @@ Additional docs:
 - Recipes (CGA/PGA): https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/recipes/
 - Cheat Sheet: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/cheatsheet/
 - Custom Bases and Metrics: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/bases/
+- Differentiation, GPUs and Batches: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/ad_gpu/
+- API Reference: https://atell-soundtheory.github.io/CliffordAlgebras.jl/dev/api/

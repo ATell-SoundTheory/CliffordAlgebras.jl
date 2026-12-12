@@ -788,6 +788,10 @@ const HAS_EXTENSIONS = isdefined(Base, :get_extension)
             @test log(exp(G)) ≈ G
             @test CliffordAlgebras.log_versor(exp(G)) ≈ G
         end
+        pga2 = CliffordAlgebra(:PGA2D)
+        B2 = 0.3 * (pga2.e1 ∧ pga2.e2) + 0.1 * (pga2.e0 ∧ pga2.e1)
+        @test log(exp(B2)) ≈ B2 && CliffordAlgebras.log_versor(exp(B2)) ≈ B2 && exp(B2)^0.5 ≈ exp(B2 / 2)
+        @test iszero(Λᵏ(pga2.e1, 4)) && iszero(grade(pga2.e1, 5))
         @test Float32 == eltype(CliffordAlgebras.log_versor(exp(0.3f0 * (e1 ∧ e2) + 0.1f0 * (e0 ∧ e3))))
         @test_throws DomainError CliffordAlgebras.log_versor(1 + 0.5 * (e1 ∧ e2 ∧ e3 ∧ e0) + (e1 ∧ e2))
 
@@ -867,6 +871,15 @@ const HAS_EXTENSIONS = isdefined(Base, :get_extension)
         @test_throws ArgumentError @eval @clifford e1 + undefined_blade_xyz
         @test_throws ArgumentError @eval @clifford ca = $pga e1 + undefined_blade_xyz
         @test_throws ArgumentError @eval @clifford e12 + e3
+        # operands in a user-defined basis: basis blade literals, result in that basis
+        cga = CliffordAlgebra(:CGA3D)
+        bb = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3, :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊)
+        X = 1 * bb.e1 + 2 * bb.e2 + (5 // 2) * bb.e∞ + bb.e₀
+        Y = @clifford X + e₀ ∧ bb.e1 - 3 * e∞
+        @test Y isa BasedMultiVector && Y == X + bb.e₀ ∧ bb.e1 - 3 * bb.e∞
+        @test @clifford(scalar(X ⋆ X)) == 0
+        @test @clifford(tuple = true, X ∧ e∞) == coefficients(X ∧ bb.e∞)
+        @test MultiVector(pga, (2, 1), (1.0, 2.0)) == 2 + e1
     end
 
     @testset "duals and complements" begin

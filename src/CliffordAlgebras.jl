@@ -38,8 +38,8 @@ include("arithmetic.jl")
 include("functions.jl")
 include("numbers.jl")
 include("blades.jl")
-include("macro.jl")
 include("basis.jl")
+include("macro.jl")
 include("precompile.jl")
 
 @static if VERSION >= v"1.11.0-DEV.469"
