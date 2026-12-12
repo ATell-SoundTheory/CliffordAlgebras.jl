@@ -4,14 +4,14 @@ const _Scalar = Union{Real,Complex}
 # Utility functions for CliffordAlgebras.jl
 
 """
-    _basis_blades(N::Int)
+    _basis_blades(N::Int; adapt::Bool = true)
 
 Enumerates the basis blades of the Clifford algebra of an N dimensional vector space,
-ordered by grade and then colexicographically, as generator index vectors. Blades in the
-upper half are reordered so that the Poincaré dual of every basis blade is another basis
-blade with a positive sign.
+ordered by grade and then colexicographically, as ascending generator index vectors. With
+`adapt = true`, blades in the upper half are reordered so that the Poincaré dual of every
+basis blade is another basis blade with a positive sign.
 """
-function _basis_blades(N::Int)
+function _basis_blades(N::Int; adapt::Bool = true)
     blades = [Int[]]
     for n in 1:N
         s = collect(1:n)
@@ -25,6 +25,7 @@ function _basis_blades(N::Int)
             end
         end
     end
+    adapt || return blades
     K = length(blades)
     for k in (K ÷ 2 + 1):K
         b = blades[k]

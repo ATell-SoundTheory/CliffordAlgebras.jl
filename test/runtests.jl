@@ -259,6 +259,105 @@ import LinearAlgebra.SingularException
         @test !isequal(x, 2.0 * cl2.e1)
     end
 
+    @testset "custom bases" begin
+        cga = CliffordAlgebra(:CGA3D)
+        b = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3,
+                       :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊)
+        e₀, e∞ = b.e₀, b.e∞
+        @test metric(b) == [1 0 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 0 -1; 0 0 0 -1 0]
+        @test e₀ ⋅ e∞ == -1 && iszero(e₀ * e₀) && iszero(e∞ * e∞)
+
+        # Conformal embedding with exact coefficients in the null basis
+        x = 1 * b.e1 + 2 * b.e2 + 3 * b.e3
+        X = @inferred x + (1//2) * (x ⋅ x) * e∞ + e₀
+        @test iszero(X * X)
+        @test coefficient(X, :e∞) === 7//1 && X.e₀ == 1 && X.e2 == 2
+        @test sprint(show, X) == "+1×e1+2×e2+3×e3+1×e₀+7×e∞ ∈ Cl(4,1,0)[e1,e2,e3,e₀,e∞]"
+
+        # Basis-aware pseudoscalar and dual (right complement)
+        I = pseudoscalar(b)
+        @test canonical(I) == -pseudoscalar(cga)
+        for s in 1:dimension(b)
+            f = basevector(b, s)
+            @test f ∧ dual(f) == I
+        end
+
+        # Coefficients round-trip exactly through the basis
+        y = sum((i // 3) * basevector(cga, i) for i in 1:dimension(cga))
+        by = b(y)
+        @test sum(c * basevector(b, i) for (i, c) in zip(baseindices(by), coefficients(by))) == y
+        @test vector(by)[baseindices(by)[1]] == coefficients(by)[1]
+
+        # Interoperability
+        @test e₀ + cga.e1 isa BasedMultiVector && e₀ + cga.e1 == cga.e1 + e₀
+        @test e∞ == cga.e₋ + cga.e₊ && isequal(e∞, cga.e₋ + cga.e₊) && hash(e∞) == hash(cga.e₋ + cga.e₊)
+        b2 = Basis(cga, (:a, :b, :c, :d, :f), [1 1 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 1 0; 0 0 0 0 1])
+        @test_throws ArgumentError e₀ * b2.a
+        @test b2(e₀) * b2.a == canonical(e₀) * canonical(b2.a)
+        @test b2(e₀) == e₀
+
+        # Type stability
+        @inferred e₀ * e∞
+        @inferred e₀ ≀ b.e1
+        @inferred dual(e₀ + b.e1)
+        @inferred e₀ ∨ b.e1
+        @inferred coefficients(e₀ + e∞)
+
+        # An identity basis reproduces the canonical dual, regressive product and pseudoscalar
+        cl3 = CliffordAlgebra(3)
+        id3 = Basis(cl3, (:a, :b, :c), [1 0 0; 0 1 0; 0 0 1])
+        u = 1 + 2cl3.e1 - cl3.e2 + 3cl3.e1e2 - cl3.e2e3 + 2cl3.e1e2e3
+        v = 2 - cl3.e3 + cl3.e3e1 + 4cl3.e2e3
+        @test canonical(dual(id3(u))) == dual(u)
+        @test canonical(id3(u) ∨ id3(v)) == u ∨ v
+        @test canonical(pseudoscalar(id3)) == pseudoscalar(cl3)
+
+        # Floating-point bases
+        fb = Basis(cl3, (:p, :q, :r), [1.0 0.5 0; 0 1 0; 0 0 2])
+        @test eltype(fb(u)) == Float64
+        @test sum(c * basevector(fb, i) for (i, c) in zip(baseindices(fb(u)), coefficients(fb(u)))) ≈ u
+
+        # Invalid bases
+        @test_throws ArgumentError Basis(cl3, (:a, :b, :c), [1 0 0; 2 0 0; 0 0 1])
+        @test_throws ArgumentError Basis(cl3, (:a, :b), [1 0; 0 1])
+        @test_throws ArgumentError Basis(cl3, :a => cl3.e1, :b => cl3.e2, :c => cl3.e1e2)
+        @test_throws ArgumentError Basis(cl3, (:a, :b, :ab), [1 0 0; 0 1 0; 0 0 1])
+    end
+
+    @testset "algebras from a metric" begin
+        G = [1 0 0 0 0; 0 1 0 0 0; 0 0 1 0 0; 0 0 0 0 -1; 0 0 0 -1 0]
+        b = CliffordAlgebra(G, (:e1, :e2, :e3, :e₀, :e∞))
+        @test b isa Basis && signature(b) == (4, 1, 0)
+        @test metric(b) == G
+        @test b.e₀ ⋅ b.e∞ == -1 && iszero(b.e∞ * b.e∞)
+        x = 2 * b.e1 - b.e3
+        X = x + (1//2) * (x ⋅ x) * b.e∞ + b.e₀
+        @test iszero(X * X)
+
+        for M in ([1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 0], [0 1; 1 0], [2 0; 0 2], [0 1; 1 3],
+                  [1//4 0; 0 -9], [1 0 0 0; 0 -1 0 0; 0 0 -1 0; 0 0 0 -1], [2 1 0; 1 2 1; 0 1 2])
+            bm = CliffordAlgebra(M)
+            @test metric(bm) == M
+            @test all(eltype(r) <: Rational for r in CliffordAlgebras._matrixparam(typeof(bm)))
+        end
+        @test signature(CliffordAlgebra([1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 0])) == (3, 0, 1)
+
+        bf = @test_logs (:warn, r"not rationally congruent") CliffordAlgebra([2 0; 0 3])
+        @test metric(bf) ≈ [2 0; 0 3]
+        @test metric(CliffordAlgebra([1.0 0.3; 0.3 -2.0])) ≈ [1.0 0.3; 0.3 -2.0]
+
+        @test_throws ArgumentError CliffordAlgebra([1 2; 0 1])
+        @test_throws ArgumentError CliffordAlgebra([1 0; 0 1], (:a,))
+    end
+
+    @testset "exact rational division" begin
+        cl2 = CliffordAlgebra(2)
+        x = (cl2.e1 - 3 * cl2.e2) // 2
+        @test x isa AbstractMultiVector
+        @test eltype(x) == Rational{Int}
+        @test coefficient(x, :e2) == -3//2
+    end
+
     @testset "⋅ extends LinearAlgebra" begin
         @test CliffordAlgebras.:⋅ === LinearAlgebra.:⋅
         cl3 = CliffordAlgebra(3)
@@ -525,6 +624,28 @@ import LinearAlgebra.SingularException
         sta = CliffordAlgebra(:STA)
         @test CliffordAlgebras.latex(sta.t * sta.x) == "t x"
         @test sprint(show, MIME"text/latex"(), x) == "\$1 + 2 e_{1} - 3 e_{12}\$"
+    end
+
+    @testset "custom bases with functions, complex and display" begin
+        cga = CliffordAlgebra(:CGA3D)
+        b = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3, :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊)
+        R = exp((π / 6) * (b.e1 ∧ b.e2))
+        @test R isa BasedMultiVector
+        @test log(R) isa BasedMultiVector && log(R) ≈ (π / 6) * (b.e1 ∧ b.e2)
+        @test sqrt(R) * sqrt(R) ≈ R && R^2 ≈ R * R && R^-1 ≈ inv(R) && R^0.5 ≈ sqrt(R)
+        @test abs(3 * b.e1 + 4 * b.e2) ≈ 5 && normalize(3 * b.e1 + 4 * b.e2) ≈ 0.6 * b.e1 + 0.8 * b.e2
+        z = (1 + 2im) * b.e∞ + b.e₀
+        @test real(z) == b.e∞ + b.e₀ && imag(z) == 2 * b.e∞
+        @test sprint(show, b.e∞ + 4 // 2 * b.e₀) == "+2×e₀+1×e∞ ∈ $(b)"
+        @test sprint(show, b.e1 ∧ b.e∞; context = :compact => true) == "+1×e1e∞"
+        e₀, e∞ = basis(b).e₀, basis(b).e∞
+        @test e₀ == b.e₀ && e∞ ⋅ e₀ == -1
+        function bound(bb)
+            @basis bb e1 e∞
+            e1 ∧ e∞
+        end
+        @test bound(b) == b.e1 ∧ b.e∞
+        @test CliffordAlgebras.latex(MultiVector(cga, 4 // 2) + cga.e1 // 2) == "2 + \\frac{1}{2} e_{1}"
     end
 
     @testset "duals and complements" begin

@@ -5,7 +5,7 @@ export order, signature, dimension, character
 export basesymbol, show, show_multivector
 export cayleytable, signaturetable
 
-export MultiVector
+export AbstractMultiVector, MultiVector
 export zero, iszero, one, isone
 export ==, algebra, eltype, isapprox
 export baseindices, coefficients, coefficient
@@ -26,6 +26,8 @@ export Λᵏ, exp, outermorphism
 export log, sqrt, ^, sin, cos, tan, sinh, cosh, tanh
 export abs, abs2, normalize, float, muladd
 
+export Basis, BasedMultiVector, canonical, metric
+
 include("utils.jl")
 include("algebra.jl")
 include("multivector.jl")
@@ -33,6 +35,7 @@ include("display.jl")
 include("arithmetic.jl")
 include("functions.jl")
 include("numbers.jl")
+include("basis.jl")
 include("precompile.jl")
 
 @static if VERSION >= v"1.11.0-DEV.469"

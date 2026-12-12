@@ -7,12 +7,21 @@ import Base.reverse, Base.~
 import Base.hash, Base.isequal
 
 """
+    AbstractMultiVector
+
+Supertype of all multivector types: [`MultiVector`](@ref), which stores coefficients in the
+canonical basis of its algebra, and [`BasedMultiVector`](@ref), which presents a
+`MultiVector` in a user-defined basis.
+"""
+abstract type AbstractMultiVector end
+
+"""
     MultiVector{CA,T,BI}
 
 Type for a multivector belonging to the algebra CA<:CliffordAlgebra with vector coefficients of type T.
 Coefficients are stored using a sparse coding, and only the coefficients of the basis indices stored in the tuple BI are considered.
 """
-struct MultiVector{CA,T,BI,K}
+struct MultiVector{CA,T,BI,K} <: AbstractMultiVector
     c::NTuple{K,T}
 end
 

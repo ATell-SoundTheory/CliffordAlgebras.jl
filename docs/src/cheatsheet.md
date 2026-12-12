@@ -156,6 +156,38 @@ julia> muladd(2, cl3.e1, cl3.e2) == 2 * cl3.e1 + cl3.e2
 true
 ```
 
+## Custom bases and metrics
+
+Present multivectors in another basis, here the conformal null basis. Use `//` for exact
+conversion. Arithmetic is unchanged; coefficients, printing, `pseudoscalar`, `dual` and `∨`
+follow the basis.
+
+```jldoctest cheatsheet
+julia> cga = CliffordAlgebra(:CGA3D);
+
+julia> b = Basis(cga, :e1 => cga.e1, :e2 => cga.e2, :e3 => cga.e3, :e₀ => (cga.e₋ - cga.e₊) // 2, :e∞ => cga.e₋ + cga.e₊);
+
+julia> x = 1b.e1 + 2b.e2; X = x + (x ⋅ x) // 2 * b.e∞ + b.e₀;  # conformal point
+
+julia> X.e∞, iszero(X * X), canonical(X) == X, b(cga.e₊) isa BasedMultiVector
+(5//2, true, true, true)
+```
+
+An algebra can also be created directly from a symmetric metric:
+
+```jldoctest cheatsheet
+julia> pga = CliffordAlgebra([1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 0], (:x, :y, :z, :w));
+
+julia> signature(pga), metric(pga)[4, 4], pga.x * pga.x == 1
+((3, 0, 1), 0, true)
+```
+
+- `Basis(ca, :name => vector, …)` / `Basis(ca, names, A)`: new basis from vectors or a matrix
+- `CliffordAlgebra(G, names)`: algebra of a metric, diagonalized exactly when possible
+- `canonical(x)`: underlying canonical multivector; `b(x)`: present `x` in basis `b`
+- `metric(b)`: Gram matrix; `pseudoscalar(b)`: `f₁ ∧ … ∧ fₙ`
+- Mixing two different bases throws; mixing with canonical multivectors keeps the basis
+
 ## Outermorphism (linear transform)
 
 ```jldoctest cheatsheet
@@ -182,3 +214,4 @@ true
 - Number of grade-k elements is C(n,k).
 - Pseudoscalar I has grade n; I^2 = character(algebra).
 - Null basis vectors (r>0) square to 0 and represent infinity/conformal components depending on algebra.
+- Non-orthogonal bases (e.g. the conformal `e₀, e∞`) are available through `Basis`; computations always use the canonical orthonormal basis.

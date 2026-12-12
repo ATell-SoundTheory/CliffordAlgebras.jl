@@ -60,6 +60,7 @@ _mergeable(parts) = all(p -> p[1] == parts[1][1], parts) && all(p -> length(p[2]
 _subscript(index::AbstractString) = String([_SUBSCRIPTS[c] for c in index])
 
 function _bladename(CA::Type{<:CliffordAlgebra}, k::Integer, style::Symbol)
+    isone(k) && return ""
     style === :default && return string(basesymbol(CA, k))
     parts = _blade_parts(CA, k)
     isnothing(parts) && return ""
@@ -69,9 +70,26 @@ function _bladename(CA::Type{<:CliffordAlgebra}, k::Integer, style::Symbol)
     join(p[1] * _subscript(p[2]) for p in parts)
 end
 
+_display_number(x) = x
+_display_number(x::Rational) = isone(denominator(x)) ? numerator(x) : x
+
 # Prints a coefficient with its sign; complex coefficients in parentheses.
-_showcoefficient(io::IO, c::Real) = c < 0 ? print(io, "-", -c) : print(io, "+", c)
+_showcoefficient(io::IO, c::Real) = print(io, c < 0 ? "-" : "+", _display_number(c < 0 ? -c : c))
 _showcoefficient(io::IO, c::Complex) = print(io, "+(", c, ")")
+
+# Prints the nonzero terms "±c×name" of a multivector, or 0 if all coefficients vanish.
+# names[k] is the blade name of coeffs[k]; an empty name denotes the scalar.
+function _show_terms(io::IO, names, coeffs)
+    if all(iszero, coeffs)
+        print(io, 0)
+        return
+    end
+    for (name, c) in zip(names, coeffs)
+        iszero(c) && continue
+        _showcoefficient(io, c)
+        isempty(name) || print(io, "×", name)
+    end
+end
 
 """
     show_multivector(io::IO, mv::MultiVector)
@@ -82,19 +100,10 @@ followed by the algebra unless `io` is `:compact` or the algebra is evident from
 [display style](@ref set_display_style) of `io`.
 """
 function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
-    if all(iszero, coefficients(m))
-        print(io, 0)
-    else
-        style = _display_style_of(io)
-        style in _DISPLAY_STYLES || throw(ArgumentError("Unknown display style $(repr(style))."))
-        for k = 1:K
-            c = coefficients(m)[k]
-            iszero(c) && continue
-            _showcoefficient(io, c)
-            isone(BI[k]) || print(io, "×", _bladename(CA, BI[k], style))
-        end
-        _algebra_known(io) || print(io, " ∈ Cl", signature(CA))
-    end
+    style = _display_style_of(io)
+    style in _DISPLAY_STYLES || throw(ArgumentError("Unknown display style $(repr(style))."))
+    _show_terms(io, map(k -> _bladename(CA, k, style), BI), coefficients(m))
+    iszero(m) || _algebra_known(io) || print(io, " ∈ Cl", signature(CA))
 end
 
 # The algebra suffix is omitted in compact output and when the enclosing container already
@@ -127,7 +136,7 @@ function _latexnumber(x::Real)
     isnothing(m) ? s : string(m[1], " \\times 10^{", m[2], "}")
 end
 
-_latexnumber(x::Rational) = string(x < 0 ? "-" : "", "\\frac{", abs(numerator(x)), "}{", denominator(x), "}")
+_latexnumber(x::Rational) = isone(denominator(x)) ? string(numerator(x)) : string(x < 0 ? "-" : "", "\\frac{", abs(numerator(x)), "}{", denominator(x), "}")
 
 function _latexnumber(z::Complex)
     re, im = reim(z)
@@ -177,9 +186,10 @@ end
 """
     basis(ca::CliffordAlgebra)
     basis(::Type{<:CliffordAlgebra})
+    basis(b::Basis)
 
-Returns a `NamedTuple` of the basis blades of the algebra (excluding the scalar), keyed by
-their names. Destructure it to bind blades in any scope (Julia 1.7 or later):
+Returns a `NamedTuple` of the basis blades of the algebra or of a user-defined
+[`Basis`](@ref) (excluding the scalar), keyed by their names. Destructure it to bind blades in any scope (Julia 1.7 or later):
 
 ```julia
 (; e1, e2, e1e2) = basis(CliffordAlgebra(2))
@@ -210,7 +220,9 @@ With `name = algebra`, the algebra is also bound to `name`.
     expansion and all blades are bound in the current scope (local or global).
   - `@basis cl3 e1 e2 e1e2`: binds only the listed blades of the algebra `cl3`, in any scope.
   - `@basis cl3`: binds all blades of the runtime value `cl3` as globals of the calling
-    module. Use the forms above or `basis` destructuring inside functions.
+    module.
+
+The runtime forms also accept a user-defined [`Basis`](@ref). Use the forms above or `basis` destructuring inside functions.
 
 ```julia
 julia> @basis P = :PGA2D;
@@ -254,7 +266,7 @@ macro basis(args...)
     end
 end
 
-function _define_basis!(mod::Module, ca::CliffordAlgebra)
+function _define_basis!(mod::Module, ca)
     for (name, blade) in pairs(basis(ca))
         Core.eval(mod, :($name = $blade))
     end
