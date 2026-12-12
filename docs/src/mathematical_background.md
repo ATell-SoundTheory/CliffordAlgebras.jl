@@ -141,10 +141,18 @@ a⋆b = ⟨ab⟩₀ (grade 0 part only)
 ```
 
 ### Duality
-The Hodge dual with respect to the pseudoscalar I:
+There are two kinds of duality. *Complements* are independent of the metric and therefore
+also work in degenerate algebras such as PGA: the right complement `right_complement(α)`
+satisfies `b ∧ right_complement(b) = I` for every basis blade `b`, the left complement
+satisfies `left_complement(b) ∧ b = I`, and each inverts the other. `dual` is the complement
+that maps every basis blade to its complementary blade with a positive sign; it is an
+involution and agrees with the right complement on the first half of the basis.
+
+The *Hodge dual* uses the metric:
 ```
-*α = αI⁻¹
+⋆α = α̃ I,    α ∧ ⋆β = ⟨α β̃⟩₀ I   (α, β of the same grade)
 ```
+In a degenerate algebra it maps blades containing a null vector to zero.
 
 ## Exponential and Logarithm
 

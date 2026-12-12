@@ -13,6 +13,7 @@ export scalar, prune, extend
 export grade, isgrade, maxgrade, mingrade
 export reverse, ~
 export conj, grin, dual, even, odd
+export right_complement, left_complement, hodge
 export basevector, pseudoscalar
 export vector, matrix
 

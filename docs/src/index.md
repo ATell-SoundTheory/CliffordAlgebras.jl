@@ -148,7 +148,9 @@ scalar_product = mv1 ⋆ mv2     # Scalar product
 reverse_mv = ~mv1              # Reverse (grade involution)
 conjugate_mv = conj(mv1)       # Clifford conjugation
 grade_inv = grin(mv1)          # Grade involution
-dual_mv = dual(mv1)            # Hodge dual
+dual_mv = dual(mv1)            # Poincaré dual (complement, an involution)
+rc = right_complement(mv1)     # b ∧ right_complement(b) == pseudoscalar
+hd = hodge(mv1)                # metric (Hodge) dual, reverse(mv1) * pseudoscalar
 ```
 
 ### Grade Operations

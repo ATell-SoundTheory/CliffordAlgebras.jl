@@ -395,7 +395,16 @@ grin(mv::MultiVector) = even(mv) - odd(mv)
 """
     dual(mv::MultiVector)
 
-Returns the Poincaré dual of the MultiVector, such that for all basis MultiVectors mv * dual(mv) = pseudoscalar. Dual is a linear map and the images of other MultiVectors follow from the images of the basis MultiVectors.
+Returns the Poincaré dual of the MultiVector: the linear map that sends every basis blade to
+its complementary basis blade with a positive sign. It is an involution,
+`dual(dual(mv)) == mv`, and independent of the metric (so it also works in degenerate
+algebras). For the basis blades in the first half of the basis, `b ∧ dual(b)` is the
+pseudoscalar; for those in the second half, `dual(b) ∧ b` is. In odd dimensions both hold
+for all blades.
+
+For a complement with one convention for all blades, use [`right_complement`](@ref)
+(`b ∧ right_complement(b) == pseudoscalar`) or [`left_complement`](@ref); for the
+metric (Hodge) dual, use [`hodge`](@ref).
 """
 @inline function dual(mv::MultiVector)
     MV = typeof_dual(mv)
@@ -406,6 +415,48 @@ end
     DualBI = dimension(CA) + 1 .- Base.reverse(BI)
     :(MultiVector{$CA,$T,$DualBI,$K})
 end
+
+# Complement with per-blade signs: `right` gives b ∧ c(b) = I, otherwise c(b) ∧ b = I.
+function _complement_expr(CA, T, BI, K, right::Bool)
+    B = _basis(CA)
+    d = dimension(CA)
+    signs = map(BI) do i
+        j = d + 1 - i
+        idx, s = right ? _baseproduct(B, i, j) : _baseproduct(B, j, i)
+        idx == d && abs(s) == 1 || error("internal error: blades $i and $j are not complementary")
+        s
+    end
+    args = [signs[k] > 0 ? :(c[$k]) : :(-c[$k]) for k in K:-1:1]
+    DualBI = d + 1 .- Base.reverse(BI)
+    :(c = coefficients(mv); MultiVector{$CA,$T,$DualBI,$K}(($(args...),)))
+end
+
+"""
+    right_complement(mv::MultiVector)
+
+The right complement: the linear map with `b ∧ right_complement(b) == pseudoscalar` for every
+basis blade `b`. It is independent of the metric, and [`left_complement`](@ref) is its
+inverse.
+"""
+@generated right_complement(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K} = _complement_expr(CA, T, BI, K, true)
+
+"""
+    left_complement(mv::MultiVector)
+
+The left complement: the linear map with `left_complement(b) ∧ b == pseudoscalar` for every
+basis blade `b`, and the inverse of [`right_complement`](@ref).
+"""
+@generated left_complement(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K} = _complement_expr(CA, T, BI, K, false)
+
+"""
+    hodge(mv::MultiVector)
+
+The Hodge dual `⋆A = reverse(A) * pseudoscalar`, which satisfies
+`A ∧ hodge(B) == scalar(A * reverse(B)) * pseudoscalar` for multivectors `A`, `B` of the
+same grade. Unlike the complements it depends on the metric: in degenerate algebras it
+maps blades containing a null basis vector to zero.
+"""
+hodge(mv::MultiVector{CA}) where {CA} = reverse(mv) * pseudoscalar(CA)
 
 """
     reverse(::MultiVector)

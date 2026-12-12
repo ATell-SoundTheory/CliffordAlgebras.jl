@@ -479,6 +479,31 @@ import LinearAlgebra.SingularException
         @test eltype(float(e1)) == Float64 && float(e1) == e1
     end
 
+    @testset "duals and complements" begin
+        for ca in (CliffordAlgebra(3), CliffordAlgebra(4), CliffordAlgebra(:PGA3D), CliffordAlgebra(:STA), CliffordAlgebra(:CGA2D))
+            I = pseudoscalar(ca)
+            for i in 1:dimension(ca)
+                b = basevector(ca, i)
+                @test b ∧ right_complement(b) == I
+                @test left_complement(b) ∧ b == I
+                @test dual(dual(b)) == b
+                @test b ∧ dual(b) == I || dual(b) ∧ b == I
+            end
+            x = sum(sin(3i) * basevector(ca, i) for i in 1:dimension(ca))
+            @test left_complement(right_complement(x)) == x && right_complement(left_complement(x)) == x
+            # Hodge dual: A ∧ ⋆B = ⟨A, B̃⟩ I for same-grade A, B
+            for k in 0:order(ca)
+                A, B = grade(x, k), grade(2x + 1 - x * x, k)
+                @test A ∧ hodge(B) ≈ scalar(A * reverse(B)) * I atol = 1e-10
+            end
+        end
+        cl3 = CliffordAlgebra(3)
+        @test hodge(cl3.e1) == cl3.e2 * cl3.e3 && hodge(cl3.e1 * cl3.e2) == cl3.e3
+        @test right_complement(cl3.e1) == dual(cl3.e1)
+        pga = CliffordAlgebra(:PGA3D)
+        @test iszero(hodge(pga.e0)) && !iszero(right_complement(pga.e0))
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),
