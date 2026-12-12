@@ -119,6 +119,32 @@ true
 
 `sin`, `cos`, `tan`, `sinh`, `cosh` and `tanh` are also defined for multivectors.
 
+## Fused expressions with `@clifford`
+
+`@clifford` expands a whole expression symbolically in the coefficients of its operands,
+cancels terms exactly and computes only the nonzero results, without intermediate
+multivectors. Undefined identifiers are basis blades (`e12`, `e2e1`, `e0123`).
+
+```jldoctest fused
+julia> using CliffordAlgebras
+
+julia> (; e1, e2, e3, e0) = basis(CliffordAlgebra(:PGA3D));
+
+julia> v = 1.0 * e1 + 2.0 * e2;
+
+julia> @clifford v * v                # only the scalar survives
++5.0 ∈ Cl(3, 0, 1)
+
+julia> @clifford scalar(v ⋆ (v + e12))   # a number
+5.0
+
+julia> @clifford v ∧ e12 + e2e1       # blade literals
+-1.0×e1e2 ∈ Cl(3, 0, 1)
+
+julia> @clifford tuple=true 3v / 2
+(1.5, 3.0)
+```
+
 ## Bivectors, blades and subspaces
 
 A bivector splits into commuting simple parts, e.g. a PGA screw into a rotation and a

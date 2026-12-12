@@ -820,6 +820,55 @@ const HAS_EXTENSIONS = isdefined(Base, :get_extension)
         @test isgrade(join(e0 ∧ e1, e0 ∧ e2), 3)       # degenerate directions
     end
 
+    @testset "@clifford" begin
+        pga = CliffordAlgebra(:PGA3D)
+        e1, e2, e3, e0 = pga.e1, pga.e2, pga.e3, pga.e0
+        M = exp(0.3 * (e1 ∧ e2) + 0.1 * (e0 ∧ e3))
+        p = dual(1.0 * e1 + 2.0 * e2 + 1.0 * e0)
+        q = dual(-1.0 * e1 + 0.5 * e3 + 1.0 * e0)
+        # agrees with ordinary evaluation for all fused operations
+        @test (@clifford M ≀ p) ≈ M ≀ p
+        @test (@clifford (M ≀ p) ∨ (M ≀ q)) ≈ (M ≀ p) ∨ (M ≀ q)
+        @test (@clifford (p ×₋ q) + (p ×₊ q) - (p ⨼ q) + (p ⨽ q) + (p ⋅ q) + (p ⋆ q) + p ∧ e1) ≈
+              (p ×₋ q) + (p ×₊ q) - (p ⨼ q) + (p ⨽ q) + (p ⋅ q) + (p ⋆ q) + p ∧ e1
+        @test (@clifford hodge(p) + right_complement(q) + left_complement(p) + dual(p) + grin(p) + conj(q) + ~M + reverse(q)) ≈
+              hodge(p) + right_complement(q) + left_complement(p) + dual(p) + grin(p) + conj(q) + ~M + reverse(q)
+        @test (@clifford even(M) + odd(M * e1) + grade(M, 2) + Λᵏ(M, 0) + p' + polarize(q) + p^3 - p^0) ≈
+              even(M) + odd(M * e1) + grade(M, 2) + Λᵏ(M, 0) + p' + polarize(q) + p^3 - 1
+        @test (@clifford 2 * (M ≀ p) / 3 - 0.5 * q + exp(0.1 * e1 ∧ e2) * p / M) ≈ 2 * (M ≀ p) / 3 - 0.5 * q + exp(0.1 * e1 ∧ e2) * p / M
+        for ca in (CliffordAlgebra(3), CliffordAlgebra(:STA), CliffordAlgebra(:CGA3D), CliffordAlgebra(2, 1, 1))
+            n = dimension(ca)
+            x = sum(randn() * basevector(ca, i) for i in 1:n)
+            y = sum(randn() * basevector(ca, i) for i in 1:2:n)
+            @test (@clifford x * y ∧ x + (x ⋅ y) ∨ y - x ≀ y) ≈ x * y ∧ x + (x ⋅ y) ∨ y - x ≀ y
+        end
+        # exact cancellation, also for repeated operands
+        v = 1.0 * e1 + 2.0 * e2
+        @test baseindices(@clifford v * v) == (1,) && (@clifford v * v) ≈ 5
+        @test iszero(@clifford v ∧ v)
+        @test isgrade(@clifford(M ≀ p), 3)
+        # results and options
+        @test @clifford(scalar(p ⋆ ~p)) isa Float64 && @clifford(scalar(p ⋆ ~p)) ≈ scalar(p ⋆ ~p)
+        @test @clifford(tuple = true, M ≀ p) == coefficients(@clifford M ≀ p)
+        @test (@clifford p ∨ e12) ≈ p ∨ (e1 * e2) && (@clifford p ∨ e2e1) ≈ -(p ∨ (e1 * e2))
+        @test iszero(@clifford ca = pga e2e1 + e1e2) && (@clifford ca = pga e0123) == e0 * e1 * e2 * e3
+        @test (@clifford ca = pga 2 * e1 + 1) == 1 + 2 * e1
+        cga = CliffordAlgebra(:CGA3D)
+        @test (@clifford ca = cga e12₊) == cga.e1 * cga.e2 * cga.e₊
+        # coefficient types are preserved
+        p32 = dual(1f0 * e1 + 2f0 * e2 + 1f0 * e0)
+        @test eltype(@clifford p32 / 2 + p32 ×₋ p32) == Float32
+        a = 1 * e1 + 2 * e2
+        @test (@clifford a / 2) == a // 2 && (@clifford a * a) == a * a
+        z = (1 + 2im) * e1
+        @test (@clifford z * z + 1) ≈ z * z + 1
+        fused(M, p) = @clifford M ≀ p
+        @test @inferred(fused(M, p)) ≈ M ≀ p
+        @test_throws ArgumentError @eval @clifford e1 + undefined_blade_xyz
+        @test_throws ArgumentError @eval @clifford ca = $pga e1 + undefined_blade_xyz
+        @test_throws ArgumentError @eval @clifford e12 + e3
+    end
+
     @testset "duals and complements" begin
         for ca in (CliffordAlgebra(3), CliffordAlgebra(4), CliffordAlgebra(:PGA3D), CliffordAlgebra(:STA), CliffordAlgebra(:CGA2D))
             I = pseudoscalar(ca)

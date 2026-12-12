@@ -73,7 +73,8 @@ end
 transform!(get_backend(pts))(similar(pts), M, pts; ndrange = length(pts))
 ```
 
-GPU-compatible operations include all products, sums, involutions, `exp`, `inv` (for
+Expressions fused with [`@clifford`](@ref) compile to branch-free scalar code and run in
+kernels too. GPU-compatible operations include all products, sums, involutions, `exp`, `inv` (for
 algebras with up to five generators: closed-form inverses of Hitzer and Sangwine), `norm`,
 `normalize`, and the closed forms of `log`, `sqrt` and powers of simple rotors, boosts and
 translators. For general versors such as PGA motors, `log`, `sqrt` and powers verify their

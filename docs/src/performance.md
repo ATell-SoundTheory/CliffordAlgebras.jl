@@ -196,6 +196,24 @@ function efficient_computation(mv::MultiVector{CA,Float64}) where CA
 end
 ```
 
+### 5. Fuse expressions with `@clifford`
+
+Every operation returns a new multivector whose layout is derived from its operands' layouts
+alone. `@clifford expr` instead treats the whole expression at once: it expands it in the
+coefficients of the operands, cancels terms exactly (e.g. the bivector part of `v * v`, or
+the parts of `R ≀ v` that vanish because `R` appears twice), and computes only the
+components that remain. It also chooses between fully expanded code and staged code with
+temporaries, whichever needs fewer operations.
+
+```julia
+line(M, p, q) = @clifford (M ≀ p) ∨ (M ≀ q)       # one flat function, no intermediates
+proj(P, p) = @clifford (P ⋅ p) * P                 # 2× faster than (P ⋅ p) * P in PGA3D
+```
+
+Single products are already generated as flat code, so the gains come from compound
+expressions and from cancellations across them. Nonlinear functions (`exp`, `inv`, `log`,
+...) are evaluated normally and enter as operands.
+
 ## Performance Pitfalls
 
 ### 1. Type Instability

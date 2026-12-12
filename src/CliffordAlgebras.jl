@@ -26,6 +26,7 @@ export Λᵏ, exp, outermorphism
 export log, sqrt, ^, sin, cos, tan, sinh, cosh, tanh
 export abs, abs2, normalize, float, muladd
 export bivector_split, factorize, isblade, isversor, project, reject, meet
+export @clifford
 
 export Basis, BasedMultiVector, canonical, metric
 
@@ -37,6 +38,7 @@ include("arithmetic.jl")
 include("functions.jl")
 include("numbers.jl")
 include("blades.jl")
+include("macro.jl")
 include("basis.jl")
 include("precompile.jl")
 
