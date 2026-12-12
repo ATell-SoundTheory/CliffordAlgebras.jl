@@ -765,7 +765,7 @@ Calculates the MultiVector quotient a/b by evaluating a*inv(b).
 """
 (/)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * inv(b)
 (/)(a::_Scalar, b::MultiVector{CA}) where {CA} = a * inv(b)
-(/)(a::MultiVector{CA}, b::_Scalar) where {CA} = a * inv(b)
+(/)(a::MultiVector{CA}, b::_Scalar) where {CA} = map_coefficients(c -> c / b, a)
 
 """
     a \\ b
@@ -774,7 +774,7 @@ Calculates the MultiVector quotient a/b by evaluating a*inv(b).
 Left division defined as `inv(a) * b`.
 """
 (\)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = inv(a) * b
-(\)(a::_Scalar, b::MultiVector{CA}) where {CA} = inv(a) * b
+(\)(a::_Scalar, b::MultiVector{CA}) where {CA} = map_coefficients(c -> a \ c, b)
 (\)(a::MultiVector{CA}, b::_Scalar) where {CA} = inv(a) * b
 
 """

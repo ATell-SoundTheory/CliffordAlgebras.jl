@@ -25,6 +25,7 @@ export polarize, norm, norm_sqr
 export Λᵏ, exp, outermorphism
 export log, sqrt, ^, sin, cos, tan, sinh, cosh, tanh
 export abs, abs2, normalize, float, muladd
+export bivector_split, factorize, isblade, isversor, project, reject, meet
 
 export Basis, BasedMultiVector, canonical, metric
 
@@ -35,11 +36,12 @@ include("display.jl")
 include("arithmetic.jl")
 include("functions.jl")
 include("numbers.jl")
+include("blades.jl")
 include("basis.jl")
 include("precompile.jl")
 
 @static if VERSION >= v"1.11.0-DEV.469"
-    eval(Expr(:public, :latex, :set_display_style, :display_style))
+    eval(Expr(:public, :latex, :set_display_style, :display_style, :log_versor))
 end
 
 end

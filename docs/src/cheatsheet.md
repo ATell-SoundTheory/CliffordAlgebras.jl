@@ -119,6 +119,37 @@ true
 
 `sin`, `cos`, `tan`, `sinh`, `cosh` and `tanh` are also defined for multivectors.
 
+## Bivectors, blades and subspaces
+
+A bivector splits into commuting simple parts, e.g. a PGA screw into a rotation and a
+translation along its axis. Logarithms of rotors, motors and boosts use this split in closed
+form (`CliffordAlgebras.log_versor` also runs in GPU kernels).
+
+```jldoctest blades
+julia> using CliffordAlgebras
+
+julia> (; e1, e2, e3, e0) = basis(CliffordAlgebra(:PGA3D));
+
+julia> B = 0.5 * (e1 ∧ e2) + 0.2 * (e0 ∧ e3);   # screw along the z axis
+
+julia> rotation, translation = bivector_split(B);
+
+julia> rotation ≈ 0.5 * (e1 ∧ e2), translation ≈ 0.2 * (e0 ∧ e3)
+(true, true)
+
+julia> log(exp(B)) ≈ B
+true
+
+julia> s, (u, v) = factorize(2 * (e1 + e2) ∧ e3);   # blade = s * u ∧ v
+
+julia> s * (u ∧ v) ≈ 2 * (e1 + e2) ∧ e3, isblade(e1 ∧ e2 + e3 ∧ e0), isversor(exp(B))
+(true, false, true)
+```
+
+- `project(a, B)` / `reject(a, B)`: orthogonal projection onto / rejection from the blade `B`
+- `join(A, B)` / `meet(A, B)`: span and intersection of subspaces (up to scale), also for
+  blades that do not span the whole space together, where `A ∨ B == 0`
+
 ## Complex coefficients
 
 Coefficients can be complex, e.g. for the Pauli algebra (Cl(3) over ℂ) or the Dirac algebra:

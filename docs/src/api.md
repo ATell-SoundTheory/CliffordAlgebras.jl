@@ -10,7 +10,13 @@ Private = false
 Order = [:type, :macro, :function]
 ```
 
-## Display
+`join` of blades extends `Base.join`:
+
+```@docs
+Base.join(::MultiVector{CA,Ta}, ::MultiVector{CA,Tb}) where {CA,Ta,Tb}
+```
+
+## Public, not exported
 
 These functions are public but not exported:
 
@@ -18,6 +24,7 @@ These functions are public but not exported:
 CliffordAlgebras.latex
 CliffordAlgebras.set_display_style
 CliffordAlgebras.display_style
+CliffordAlgebras.log_versor
 ```
 
 ## Internal API (advanced)

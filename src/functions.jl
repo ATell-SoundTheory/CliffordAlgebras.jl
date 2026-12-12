@@ -137,7 +137,12 @@ motors, boosts and other versors are mapped to their generating bivectors, so fo
 real value (e.g. for negative scalars, or rotations by exactly π).
 """
 log(x::MultiVector) = _log(_simplekind(x), x)
-_log(::Val{:general}, x) = _matrixfunction(log, x, "log")
+function _log(::Val{:general}, x)
+    # versors (rotors, motors, boosts) have closed forms in algebras of up to five generators
+    l = _try_log_versor(x)
+    l === nothing || return _samelayout(_closed(x, float(eltype(x))), l)
+    _matrixfunction(log, x, "log")
+end
 function _log(::Val{:scalar}, x)
     y, s = _split(x)
     s isa Real && !(s > 0) && throw(DomainError(x, "log of a non-positive scalar has no real value; use complex coefficients"))
@@ -167,7 +172,11 @@ Principal square root: `sqrt(x)^2 ≈ x`. For a rotor or motor this is the trans
 "half way". Throws a `DomainError` if there is no real square root.
 """
 sqrt(x::MultiVector) = _sqrt(_simplekind(x), x)
-_sqrt(::Val{:general}, x) = _matrixfunction(sqrt, x, "sqrt")
+function _sqrt(::Val{:general}, x)
+    l = _try_log_versor(x)
+    l === nothing || return _samelayout(_closed(x, float(eltype(x))), exp(l / 2))
+    _matrixfunction(sqrt, x, "sqrt")
+end
 _sqrt(k::Val, x) = _samelayout(_withscalar(x), exp(log(x) / 2))
 function _sqrt(::Val{:scalar}, x)
     y, s = _split(x)
@@ -208,7 +217,11 @@ function _power_by_squaring(base::MultiVector, n::Integer)
 end
 ^(x::MultiVector, t::Real) = _power(_simplekind(x), x, t)
 ^(x::MultiVector, t::Complex) = _matrixfunction(_MatPow(t), complex(x), "x^t")
-_power(::Val{:general}, x, t) = _matrixfunction(_MatPow(t), x, "x^t")
+function _power(::Val{:general}, x, t)
+    l = _try_log_versor(x)
+    l === nothing || return _samelayout(_closed(x, float(eltype(x))), exp(t * l))
+    _matrixfunction(_MatPow(t), x, "x^t")
+end
 _power(::Val, x, t) = _samelayout(_withscalar(x), exp(t * log(x)))
 
 # M ↦ M^t as a callable struct, so that AD rules can differentiate with respect to t.

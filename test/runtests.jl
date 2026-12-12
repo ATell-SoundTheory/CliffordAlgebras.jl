@@ -748,6 +748,69 @@ const HAS_EXTENSIONS = isdefined(Base, :get_extension)
         @test CliffordAlgebras.latex(MultiVector(cga, 4 // 2) + cga.e1 // 2) == "2 + \\frac{1}{2} e_{1}"
     end
 
+    @testset "blade algorithms" begin
+        pga = CliffordAlgebra(:PGA3D)
+        e1, e2, e3, e0 = pga.e1, pga.e2, pga.e3, pga.e0
+        # invariant decomposition
+        B = 0.7 * (e1 ∧ e2) + 0.3 * (e0 ∧ e3) + 0.2 * (e0 ∧ e1)
+        b = bivector_split(B)
+        @test length(b) == 2 && sum(b) ≈ B && b[1] * b[2] ≈ b[2] * b[1]
+        @test all(p -> maximum(abs, vector(Λᵏ(p * p, 4))) < 1e-12, b)
+        @test exp(b[1]) * exp(b[2]) ≈ exp(B)
+        @test bivector_split(e1 ∧ e2) == (e1 ∧ e2,)
+        cl6 = CliffordAlgebra(6)
+        B6 = 0.3 * cl6.e1 * cl6.e2 + 0.7 * cl6.e3 * cl6.e4 + 1.2 * cl6.e5 * cl6.e6 + 0.1 * cl6.e1 * cl6.e5
+        b6 = bivector_split(B6)
+        @test length(b6) == 3 && sum(b6) ≈ B6 && all(p * q ≈ q * p for p in b6, q in b6)
+        cl4 = CliffordAlgebra(4)
+        @test_throws DomainError bivector_split(cl4.e1 * cl4.e2 + cl4.e3 * cl4.e4)   # isoclinic
+        @test_throws ArgumentError bivector_split(e1 + e1 ∧ e2)
+
+        # closed-form logarithms of versors
+        M = exp(B)
+        @test log(M) ≈ B && CliffordAlgebras.log_versor(M) ≈ B
+        @test typeof(log(M)) == typeof(CliffordAlgebras._closed(M, Float64))
+        @test sqrt(M) * sqrt(M) ≈ M && M^0.25 * M^0.75 ≈ M
+        for (ca, G) in ((cl4, 0.4 * cl4.e1 * cl4.e2 + 1.1 * cl4.e3 * cl4.e4 + 0.2 * cl4.e1 * cl4.e3),
+                        (CliffordAlgebra(:STA), 0.5 * basevector(CliffordAlgebra(:STA), :t) * basevector(CliffordAlgebra(:STA), :x) +
+                                                0.3 * basevector(CliffordAlgebra(:STA), :y) * basevector(CliffordAlgebra(:STA), :z)),
+                        (CliffordAlgebra(:CGA3D), 0.5 * (basevector(CliffordAlgebra(:CGA3D), :e1) ∧ basevector(CliffordAlgebra(:CGA3D), :e2)) +
+                                                  0.3 * (basevector(CliffordAlgebra(:CGA3D), :e3) ∧ basevector(CliffordAlgebra(:CGA3D), :e₊))))
+            @test log(exp(G)) ≈ G
+            @test CliffordAlgebras.log_versor(exp(G)) ≈ G
+        end
+        @test Float32 == eltype(CliffordAlgebras.log_versor(exp(0.3f0 * (e1 ∧ e2) + 0.1f0 * (e0 ∧ e3))))
+        @test_throws DomainError CliffordAlgebras.log_versor(1 + 0.5 * (e1 ∧ e2 ∧ e3 ∧ e0) + (e1 ∧ e2))
+
+        # factorization and blade tests
+        cl3 = CliffordAlgebra(3)
+        X = (cl3.e1 + 2 * cl3.e2) ∧ (cl3.e2 - cl3.e3)
+        s, f = factorize(X)
+        @test length(f) == 2 && s * (f[1] ∧ f[2]) ≈ X && all(v -> isgrade(v, 1), f)
+        s0, f0 = factorize(e0 ∧ e1)       # null blade
+        @test s0 * (f0[1] ∧ f0[2]) ≈ e0 ∧ e1
+        @test factorize(MultiVector(cl3, 2.5)) == (2.5, ())
+        @test_throws ArgumentError factorize(cl3.e1 + cl3.e1 * cl3.e2)
+        @test isblade(X) && isblade(e0 ∧ e1) && isblade(zero(X)) && isblade(cl3.e1 * cl3.e2 + 0 * cl3.e1)
+        @test !isblade(e1 ∧ e2 + e3 ∧ e0) && !isblade(cl3.e1 + cl3.e1 * cl3.e2)
+        @test isversor(M) && isversor(e1 + e2) && isversor(cl3.e1 * (cl3.e1 + cl3.e2))
+        @test !isversor(1 + e1) && !isversor(e0) && !isversor(1 + (e1 ∧ e2) + 0.5 * (e1 ∧ e2 ∧ e3 ∧ e0))
+
+        # projection, join and meet
+        @test project(cl3.e1 + cl3.e3, cl3.e1 ∧ cl3.e2) ≈ cl3.e1
+        @test reject(cl3.e1 + cl3.e3, cl3.e1 ∧ cl3.e2) ≈ cl3.e3
+        @test project(cl3.e1 ∧ cl3.e3 + cl3.e2 ∧ cl3.e3, (cl3.e1 + cl3.e2) ∧ cl3.e3) ≈ cl3.e1 ∧ cl3.e3 + cl3.e2 ∧ cl3.e3
+        cl5 = CliffordAlgebra(5)
+        A, C = cl5.e1 ∧ cl5.e2, (cl5.e1 + cl5.e2) ∧ cl5.e3
+        J = join(A, C)
+        @test isgrade(J, 3) && iszero(J ∧ cl5.e1) && iszero(J ∧ cl5.e3) && abs(norm_sqr(J)) ≈ 1
+        m = meet(A, C)
+        @test isgrade(m, 1) && maximum(abs, vector((m ∧ (cl5.e1 + cl5.e2)))) < 1e-12
+        @test iszero(A ∨ C)               # the regressive product vanishes, the meet does not
+        @test isgrade(join(cl3.e1, 2 * cl3.e1), 1)
+        @test isgrade(join(e0 ∧ e1, e0 ∧ e2), 3)       # degenerate directions
+    end
+
     @testset "duals and complements" begin
         for ca in (CliffordAlgebra(3), CliffordAlgebra(4), CliffordAlgebra(:PGA3D), CliffordAlgebra(:STA), CliffordAlgebra(:CGA2D))
             I = pseudoscalar(ca)
