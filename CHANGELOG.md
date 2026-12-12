@@ -4,7 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
-## Unreleased
+## 0.3.0 - 2026-12-12
+
+Breaking changes:
+- `⋅` extends `LinearAlgebra.⋅`/`dot`, so `dot(a, b)` of multivectors is the fat dot product.
+- `inv` returns more compact layouts (e.g. the inverse of a vector is a vector, of a motor an even element), and `grin`/`conj` no longer add a zero scalar component, so result types can differ. Values are unchanged.
+- Display: the `∈ Cl(...)` suffix is omitted in compact output and inside arrays; whole-number rational coefficients print without denominator.
+- New exports (`basis`, `@basis`, `hodge`, `project`, `reject`, `meet`, `isblade`, `isversor`, `bivector_split`, ...) can clash with names in user code.
+
 - New: blade and versor algorithms. `bivector_split` (invariant decomposition into commuting simple bivectors), `factorize` (extends `LinearAlgebra.factorize`; Fontijne's blade factorization, also for null blades), `isblade`, `isversor`, `project`, `reject`, and `join` (extends `Base.join`) and `meet` of general blades, which work in degenerate metrics and for subspaces that do not span the whole space.
 - New: closed-form logarithms of versors (e.g. PGA motors, STA and CGA versors) in algebras with up to five generators. `log`, `sqrt` and real powers use them when they apply (PGA motor `log` about 6× faster), and the public `CliffordAlgebras.log_versor` runs in GPU kernels.
 - Fix: dividing a multivector by a scalar promoted `Float32` coefficients to `Float64` (`x / 2` multiplied by `inv(2)`); it now divides each coefficient.

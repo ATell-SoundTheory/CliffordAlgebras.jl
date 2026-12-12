@@ -746,6 +746,15 @@ const HAS_EXTENSIONS = isdefined(Base, :get_extension)
         end
         @test bound(b) == b.e1 ∧ b.e∞
         @test CliffordAlgebras.latex(MultiVector(cga, 4 // 2) + cga.e1 // 2) == "2 + \\frac{1}{2} e_{1}"
+        # blade algorithms are basis independent
+        Bb = 0.5 * (b.e1 ∧ b.e2) + 0.3 * (b.e3 ∧ b.e∞)
+        @test sum(bivector_split(Bb)) ≈ Bb && all(p -> p isa BasedMultiVector, bivector_split(Bb))
+        @test CliffordAlgebras.log_versor(exp(Bb)) ≈ Bb && log(exp(Bb)) ≈ Bb
+        sb, fb = factorize(b.e1 ∧ b.e∞)
+        @test sb * (fb[1] ∧ fb[2]) ≈ b.e1 ∧ b.e∞ && fb[1] isa BasedMultiVector
+        @test isblade(b.e1 ∧ b.e∞) && isversor(exp(Bb))
+        @test project(b.e1 + b.e3, b.e1 ∧ b.e2) ≈ b.e1 && join(b.e1, b.e∞) isa BasedMultiVector
+        @test isgrade(meet(b.e1 ∧ b.e2, b.e2 ∧ b.e3), 1)
     end
 
     @testset "blade algorithms" begin

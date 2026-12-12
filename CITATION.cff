@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "CliffordAlgebras.jl: Fast Clifford/Geometric Algebra in Julia"
-version: "0.2.0"
-date-released: "2026-12-11"
+version: "0.3.0"
+date-released: "2026-12-12"
 authors:
   - family-names: "Tell"
     given-names: "Andreas"

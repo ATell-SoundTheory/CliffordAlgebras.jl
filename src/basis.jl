@@ -416,6 +416,24 @@ Returns the dual of `x` with respect to its basis: the linear map sending each b
 @inline (∨)(a::BasedMultiVector{B}, b::Union{MultiVector,_Scalar}) where {B<:Basis} = a ∨ _wrap(B, b)
 @inline (∨)(a::Union{MultiVector,_Scalar}, b::BasedMultiVector{B}) where {B<:Basis} = _wrap(B, a) ∨ b
 
+# Blade and versor algorithms are basis independent.
+log_versor(x::BasedMultiVector{B}) where {B<:Basis} = _wrap(B, log_versor(_mv(x)))
+bivector_split(x::BasedMultiVector{B}; kw...) where {B<:Basis} = map(p -> _wrap(B, p), bivector_split(_mv(x); kw...))
+function factorize(x::BasedMultiVector{B}; kw...) where {B<:Basis}
+    scale, fs = factorize(_mv(x); kw...)
+    scale, map(f -> _wrap(B, f), fs)
+end
+isblade(x::BasedMultiVector; kw...) = isblade(_mv(x); kw...)
+isversor(x::BasedMultiVector; kw...) = isversor(_mv(x); kw...)
+for f in (:project, :reject, :join, :meet)
+    @eval begin
+        $f(a::BasedMultiVector{B}, b::BasedMultiVector{B}; kw...) where {B<:Basis} = _wrap(B, $f(_mv(a), _mv(b); kw...))
+        $f(a::BasedMultiVector, b::BasedMultiVector; kw...) = _basis_mismatch(a, b)
+        $f(a::BasedMultiVector{B}, b::MultiVector; kw...) where {B<:Basis} = _wrap(B, $f(_mv(a), b; kw...))
+        $f(a::MultiVector, b::BasedMultiVector{B}; kw...) where {B<:Basis} = _wrap(B, $f(a, _mv(b); kw...))
+    end
+end
+
 polarize(x::BasedMultiVector) = x * pseudoscalar(algebra(x))
 adjoint(x::BasedMultiVector) = polarize(x)
 
