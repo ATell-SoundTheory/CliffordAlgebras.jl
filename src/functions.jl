@@ -35,24 +35,38 @@ end
     :(MultiVector{CA,T,BI,K}(($(args...),)))
 end
 
-# The matrix of y ↦ x * y on the (multiplication-closed) basis of x.
-@generated function _lmatrix(x::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
+# Index table of y ↦ x * y on the (multiplication-closed) basis BI: entry (i, j) of the
+# matrix is sign[i, j] * c[coeff[i, j]], since exactly one blade of BI maps blade j to i.
+@generated function _lmatrix_table(::Type{MultiVector{CA,T,BI,K}}) where {CA,T,BI,K}
     B = _basis(CA)
-    stmts = Expr[:(M = zeros(T, $K, $K)), :(c = coefficients(x))]
+    coeff = ones(Int, K, K)
+    sign = zeros(Int, K, K)
     for k in 1:K, j in 1:K
         idx, s = _baseproduct(B, BI[k], BI[j])
         iszero(s) && continue
         i = findfirst(==(idx), BI)
         i === nothing && error("internal error: basis $BI is not closed under multiplication")
-        push!(stmts, s > 0 ? :(M[$i, $j] += c[$k]) : :(M[$i, $j] -= c[$k]))
+        coeff[i, j] = k
+        sign[i, j] = s
     end
-    Expr(:block, stmts..., :M)
+    (coeff, sign)
 end
+
+# The matrix of y ↦ x * y on the (multiplication-closed) basis of x. Built without
+# mutation so that reverse-mode AD can differentiate it.
+function _lmatrix(x::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
+    coeff, sign = _lmatrix_table(typeof(x))
+    c = coefficients(x)
+    [iszero(sign[i, j]) ? zero(T) : sign[i, j] * c[coeff[i, j]] for i in 1:K, j in 1:K]
+end
+
+# Applies a primary matrix function. AD extensions add derivative rules for it.
+_applymatfun(f, M::AbstractMatrix) = f(M)
 
 # f(x) for a function f of square matrices, using the left-regular representation.
 function _matrixfunction(f, x::MultiVector{CA,T}, name) where {CA,T}
     y = _closed(x, float(T))
-    F = f(_lmatrix(y))
+    F = _applymatfun(f, _lmatrix(y))
     col = _realcolumn(T, x, F[:, 1], name)
     MultiVector{CA,eltype(col),baseindices(y),length(col)}(Tuple(col))
 end
@@ -85,18 +99,34 @@ _simplekind(x::MultiVector) = _simplekind(typeof(x))
 # x with a scalar component (first) and floating-point coefficients; splits it into the
 # scalar s, the coefficients of v and |v|.
 @generated function _withscalar(x::MultiVector{CA,T,BI}) where {CA,T,BI}
-    S = float(T)
+    S = :(float($T))
     BIs = 1 in BI ? BI : (1, BI...)
     args = map(i -> (k = findfirst(==(i), BI); k === nothing ? :(zero($S)) : :(convert($S, coefficients(x)[$k]))), BIs)
     :(MultiVector{$CA,$S,$BIs,$(length(BIs))}(($(args...),)))
 end
+# Splits x into y = _withscalar(x), its scalar s, the other coefficients v, |v| and |v|².
+# |v| is not differentiated at zero, where the closed forms below are smooth in v but
+# sqrt is not.
 function _split(x)
     y = _withscalar(x)
     c = coefficients(y)
     v = Base.tail(c)
-    y, c[1], v, sqrt(sum(abs2, v; init = zero(c[1])))
+    r2 = _sumabs2(v, c[1])
+    y, c[1], v, iszero(r2) ? zero(r2) : sqrt(r2), r2
 end
-_compose(y, a, b, v) = typeof(y)((a, map(t -> b * t, v)...))
+_sumabs2(::Tuple{}, s) = zero(abs2(s))
+_sumabs2(v::Tuple, s) = sum(map(abs2, v))
+
+# The multivector a + b * v in the layout of y, with the coefficient type promoted (e.g. to
+# dual numbers when differentiating with respect to an exponent).
+function _compose(y::MultiVector{CA,S,BI,K}, a, b, v) where {CA,S,BI,K}
+    T = promote_type(S, typeof(a), typeof(b))
+    MultiVector{CA,T,BI,K}(ntuple(i -> i == 1 ? convert(T, a) : convert(T, b * v[i-1]), Val(K)))
+end
+
+# z in the layout of y, keeping the (promoted) coefficient type of z.
+_samelayout(y::MultiVector{CA,S,BI,K}, z::MultiVector{CA,T}) where {CA,S,BI,K,T} =
+    _relayout(MultiVector{CA,promote_type(S, T),BI,K}, z)
 
 """
     log(x::MultiVector)
@@ -116,12 +146,13 @@ end
 function _log(::Val{:trig}, x)
     y, s, v, r = _split(x)
     iszero(r) && s <= 0 && throw(DomainError(x, "log of a non-positive scalar has no real value"))
-    _compose(y, log(hypot(s, r)), iszero(r) ? inv(s) : atan(r, s) / r, v)
+    iszero(r) && return _compose(y, log(s), inv(s), v)
+    _compose(y, log(hypot(s, r)), atan(r, s) / r, v)
 end
 function _log(::Val{:hyp}, x)
-    y, s, v, r = _split(x)
+    y, s, v, r, r2 = _split(x)
     s > r || throw(DomainError(x, "log has no real value unless the scalar part exceeds the magnitude of the rest"))
-    _compose(y, log(s^2 - r^2) / 2, iszero(r) ? inv(s) : atanh(r / s) / r, v)
+    _compose(y, log(s^2 - r2) / 2, iszero(r) ? inv(s) : atanh(r / s) / r, v)
 end
 function _log(::Val{:affine}, x)
     y, s, v = _split(x)
@@ -137,7 +168,7 @@ Principal square root: `sqrt(x)^2 ≈ x`. For a rotor or motor this is the trans
 """
 sqrt(x::MultiVector) = _sqrt(_simplekind(x), x)
 _sqrt(::Val{:general}, x) = _matrixfunction(sqrt, x, "sqrt")
-_sqrt(k::Val, x) = _relayout(typeof(_withscalar(x)), exp(log(x) / 2))
+_sqrt(k::Val, x) = _samelayout(_withscalar(x), exp(log(x) / 2))
 function _sqrt(::Val{:scalar}, x)
     y, s = _split(x)
     s isa Real && s < 0 && throw(DomainError(x, "sqrt of a negative scalar has no real value; use complex coefficients"))
@@ -176,9 +207,15 @@ function _power_by_squaring(base::MultiVector, n::Integer)
     end
 end
 ^(x::MultiVector, t::Real) = _power(_simplekind(x), x, t)
-^(x::MultiVector, t::Complex) = _matrixfunction(M -> M^t, complex(x), "x^t")
-_power(::Val{:general}, x, t) = _matrixfunction(M -> M^t, x, "x^t")
-_power(::Val, x, t) = _relayout(typeof(_withscalar(x)), exp(t * log(x)))
+^(x::MultiVector, t::Complex) = _matrixfunction(_MatPow(t), complex(x), "x^t")
+_power(::Val{:general}, x, t) = _matrixfunction(_MatPow(t), x, "x^t")
+_power(::Val, x, t) = _samelayout(_withscalar(x), exp(t * log(x)))
+
+# M ↦ M^t as a callable struct, so that AD rules can differentiate with respect to t.
+struct _MatPow{T}
+    t::T
+end
+(p::_MatPow)(M) = M^p.t
 function _power(::Val{:scalar}, x, t)
     y, s = _split(x)
     s isa Real && !(s > 0 || isinteger(t)) && throw(DomainError(x, "a negative scalar has no real power $t; use complex coefficients"))

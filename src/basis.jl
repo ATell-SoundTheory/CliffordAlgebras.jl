@@ -143,7 +143,7 @@ function _apply_matrix_exprs(M::Matrix, BI::Tuple, @nospecialize(T::Type))
         push!(outrows, r)
         push!(exprs, foldl((x, y) -> :($x + $y), terms))
     end
-    outrows, exprs, promote_type(T, L === Union{} ? T : L)
+    outrows, exprs, L === Union{} ? T : :(promote_type($T, $L))
 end
 
 @generated function _basis_coordinates(::Type{B}, x::MultiVector{CA,T,BI}) where {B<:Basis,CA,T,BI}
@@ -152,7 +152,7 @@ end
         return Expr(:block, Expr(:meta, :inline), :(((1,), (zero($T),))))
     end
     K = length(rows)
-    Expr(:block, Expr(:meta, :inline), :(c = coefficients(x)), :(($(Tuple(rows)), NTuple{$K,$Tout}(($(exprs...),)))))
+    Expr(:block, Expr(:meta, :inline), :(c = coefficients(x)), :(($(Tuple(rows)), ($((:(convert($Tout, $e)) for e in exprs)...),))))
 end
 
 @generated function _basis_dual(::Type{B}, x::MultiVector{CA,T,BI}) where {B<:Basis,CA,T,BI}
@@ -160,7 +160,7 @@ end
     isempty(rows) && return :(MultiVector($CA, zero($T)))
     K = length(rows)
     Expr(:block, Expr(:meta, :inline), :(c = coefficients(x)),
-        :(MultiVector{$CA,$Tout,$(Tuple(rows)),$K}(NTuple{$K,$Tout}(($(exprs...),)))))
+        :(MultiVector{$CA,$Tout,$(Tuple(rows)),$K}(($((:(convert($Tout, $e)) for e in exprs)...),))))
 end
 
 # Canonical MultiVector of basis blade s.

@@ -22,6 +22,7 @@ makedocs(
     "Recipes" => "recipes.md",
     "Cheat Sheet" => "cheatsheet.md",
         "Performance Guide" => "performance.md",
+        "Differentiation, GPUs and Batches" => "ad_gpu.md",
         "FAQ & Tips" => "faq.md",
         "Developer Guide" => "developer.md",
         "API Reference" => "api.md",

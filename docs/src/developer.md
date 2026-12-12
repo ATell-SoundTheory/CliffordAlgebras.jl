@@ -31,6 +31,17 @@ Pkg.instantiate()
 include("docs/make.jl")
 ```
 
+## Notes on generated functions
+
+Generators run in the world in which they were defined, so they must not call methods on
+coefficient types (`promote_type`, `one`, `float`, ...): methods of packages loaded later,
+such as ForwardDiff's dual numbers, are invisible there, which fails or silently falls back
+to abstract types. Emit such computations into the generated code instead, e.g.
+`T = :(promote_type($Ta, $Tb))`; the compiler folds them. Generated code should also avoid
+runtime lookups into global tables (e.g. `_basis(CA).masks`), which are not accessible in
+GPU kernels, and converting whole tuples (`NTuple{K,T}(t)`), which Zygote cannot
+differentiate; convert elementwise instead.
+
 ## Notes on precompilation
 
 `src/precompile.jl` contains a `PrecompileTools` workload covering common operations in a Euclidean, a projective and a conformal algebra. Because code generation is shared across algebras, it reduces first-call latency for all algebras. Keep it fast to run.

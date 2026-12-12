@@ -23,7 +23,9 @@ import LinearAlgebra.SingularException
     acc_b[collect(bi_b)] = 1:length(bi_b)
     BI = Tuple(findall(map( (a,b) -> !iszero(a) || !iszero(b), acc_a, acc_b)))
     K = length(BI)
-    T = promote_type(Ta, Tb)
+    # Type computations on T are emitted rather than evaluated here: generators run in the
+    # world of their definition and cannot see methods of later packages (e.g. ForwardDiff).
+    T = :(promote_type($Ta, $Tb))
     if iszero(K)
         return :(MultiVector(Algebra(a), zero($T)))
     end
@@ -32,7 +34,7 @@ import LinearAlgebra.SingularException
         iszero(acc_b[n]) ? :(coefficients(a)[$(acc_a[n])]) : :(coefficients(a)[$(acc_a[n])] + coefficients(b)[$(acc_b[n])]) for
         n in BI
     )
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
+    coeffsexpr = Expr(:tuple, (:(convert($T, $c)) for c in coeffs)...)
     Expr(:block, Expr(:meta, :inline), :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
@@ -84,7 +86,7 @@ end
 function _emit_bilinear(@nospecialize(a::Type), @nospecialize(b::Type), acc::Vector{Vector{NTuple{3,Int}}})
     BI = Tuple(findall(!isempty, acc))
     K = length(BI)
-    T = promote_type(eltype(a), eltype(b))
+    T = :(promote_type($(eltype(a)), $(eltype(b))))
     CA = Algebra(a)
     if iszero(K)
         return :(MultiVector(Algebra(a), zero($T)))
@@ -103,7 +105,7 @@ function _emit_bilinear(@nospecialize(a::Type), @nospecialize(b::Type), acc::Vec
             (:($(tup[3]) * coefficients(a)[$(tup[1])] * coefficients(b)[$(tup[2])]) for tup in acc[n])...,
         ) for n in BI
     )
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
+    coeffsexpr = Expr(:tuple, (:(convert($T, $c)) for c in coeffs)...)
     body = :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
     nterms <= _INLINE_LIMIT ? Expr(:block, Expr(:meta, :inline), body) : body
 end
@@ -524,7 +526,7 @@ Projects the MultiVector onto k-vectors. Similar to grade(mv,k), but uses
     if length(coeffs) == 0
         return :(MultiVector($CA, zero($T)))
     end
-    coeffsexpr = Expr(:call, :(NTuple{$K,$T}), Expr(:call, :tuple, coeffs...))
+    coeffsexpr = Expr(:tuple, (:(convert($T, $c)) for c in coeffs)...)
     :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr))
 end
 
@@ -646,6 +648,9 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
             MultiVector{$(Algebra(mv)),typeof(v),$BI,1}((v,))
         end
     end
+    if 1 <= order(CA) <= 5
+        return :(_inv_closedform(mv))
+    end
     if all(isone, reversesigns) || all(s -> isone(-s), reversesigns)
         # We're in the (anti-)self-adjoint subspace already
         BIinv = Tuple(findall(isequal(reversesigns[1]), ntuple(i -> _basereverse(B, i), d)))
@@ -659,7 +664,7 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
             i3 = findfirst(isequal(bi3), BIone)
             push!(ea[i3, i2].args, :($pc * c[$i1]))
         end
-        iT = typeof(inv(one(T)))
+        iT = :(typeof(inv(one($T))))
         nrow = length(BIone)
         ncol = length(BIinv)
         onerow = findfirst(isequal(1), BIone)
@@ -702,6 +707,40 @@ Finds the inverse of the MultiVector. If no inverse exists a SingularException i
     quote
         @inbounds reverse(mv) * inv(MultiVector{$(Algebra(mv)),$T,$BIsa,$K}($coeffexpr))
     end
+end
+
+# Hitzer & Sangwine, "Multivector and multivector matrix inverses in real Clifford
+# algebras" (2017): for at most five generators, x * adj(x) is a scalar for an adj(x) built
+# from products and involutions only. This needs no linear solve, so it also runs on GPUs.
+@inline _adjugate(::Union{Val{1},Val{2}}, x) = conj(x)
+@inline _adjugate(::Val{3}, x) = conj(x) * grin(x) * reverse(x)
+@inline function _adjugate(::Val{4}, x)
+    c = conj(x)
+    c * _signflip(x * c, Val((3, 4)))
+end
+@inline function _adjugate(::Val{5}, x)
+    a = conj(x) * grin(x) * reverse(x)
+    a * _signflip(x * a, Val((1, 4)))
+end
+
+function _inv_closedform(x::MultiVector{CA}) where {CA}
+    adj = _adjugate(Val(order(CA)), x)
+    d = scalar(x ⋆ adj)
+    iszero(d) && throw(SingularException(0))
+    _inv_project(x, adj * inv(d))
+end
+
+# inv commutes with reversion and grade involution, so if all components of x share their
+# sign under one of them, so do those of inv(x); the other components of y vanish exactly.
+@generated function _inv_project(x::MultiVector{CA,Tx,BIx}, y::MultiVector{CA,T,BI,K}) where {CA,Tx,BIx,T,BI,K}
+    B = _basis(CA)
+    keep = collect(1:K)
+    for sign in (i -> _basereverse(B, i), i -> isodd(_basegrade(B, i)))
+        s = unique(sign.(BIx))
+        length(s) == 1 && filter!(k -> sign(BI[k]) == s[1], keep)
+    end
+    length(keep) == K && return :y
+    :(MultiVector{CA,T,$(BI[keep]),$(length(keep))}(($((:(coefficients(y)[$k]) for k in keep)...),)))
 end
 
 function _inverse_residual_ok(ma, cinv, id)
@@ -847,12 +886,15 @@ function inv0(x)
     ifelse(iszero(x), zero(y), y)
 end
 
+# At mv = 0 the closed forms are smooth but sqrt is not, so the derivative there is
+# taken from exp(mv) = 1 + mv + O(mv²) instead.
 function exp_trig(mv::MultiVector)
     T = float(eltype(mv))
     s = zero(T)
     for c in coefficients(mv)
         s += c*c
     end
+    iszero(s) && return one(s) + one(s) * mv
     x = sqrt(s)
     s,c = sincos(x)
     return c + s * mv * inv0(x)
@@ -864,6 +906,7 @@ function exp_hyp(mv::MultiVector)
     for c in coefficients(mv)
         s += c*c
     end
+    iszero(s) && return one(s) + one(s) * mv
     x = sqrt(s)
     return cosh(x) + sinh(x) * mv * inv0(x)
 end
@@ -895,7 +938,7 @@ function exp_series(x::MultiVector)
     # coefficient 1-norm bounds the norm of x. Scale it below 1/2.
     l1 = real(T)(sum(abs, coefficients(x)))
     s = iszero(l1) || !isfinite(l1) ? 0 : max(0, exponent(l1) + 2)
-    y = x * ldexp(one(real(T)), -s)
+    y = x * real(T)(2)^(-s)
     term = y * zero(T) + one(T)
     result = term
     for k in 1:1000

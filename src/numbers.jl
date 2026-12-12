@@ -36,6 +36,13 @@ convert(::Type{MultiVector{CA,T,BI,K}}, s::_Scalar) where {CA,T,BI,K} = convert(
     Expr(:&&, map(k -> :(iszero(coefficients(x)[$k])), outside)...)
 end
 
+# Multivectors broadcast as scalars, e.g. `R .≀ points` applies R to every point.
+Base.broadcastable(x::AbstractMultiVector) = Ref(x)
+
+# Default tolerance of isapprox for arrays of multivectors.
+Base.rtoldefault(::Type{<:MultiVector{CA,T}}, ::Type{<:MultiVector{CA,S}}, atol::Real) where {CA,T,S} =
+    Base.rtoldefault(real(T), real(S), atol)
+
 """
     abs2(x::MultiVector)
 
@@ -79,7 +86,7 @@ float(x::MultiVector) = map_coefficients(float, x)
 """
 @generated function muladd(s::S, x::MultiVector{CA,Tx,Bx}, y::MultiVector{CA,Ty,By}) where {S<:_Scalar,CA,Tx,Bx,Ty,By}
     BI = Tuple(sort!(union(collect(Bx), collect(By))))
-    T = promote_type(S, Tx, Ty)
+    T = :(promote_type($S, $Tx, $Ty))
     args = map(BI) do i
         kx, ky = findfirst(==(i), Bx), findfirst(==(i), By)
         kx === nothing ? :(convert($T, coefficients(y)[$ky])) :

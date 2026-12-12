@@ -9,6 +9,9 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 
 [compat]
+ChainRulesCore = "1"
+ForwardDiff = "0.10, 1"
+StructArrays = "0.6, 0.7"
 Combinatorics = "1.0"
 LinearAlgebra = "1.6"
 PrettyTables = "2, 3"
@@ -19,13 +22,22 @@ PrecompileTools = "1"
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 PrettyTables = "08abe8d2-0d0c-5749-adfa-8a2ac140af0d"
+StructArrays = "09ab397b-f2b6-538f-b94a-2f83cf4a842a"
 
 [targets]
-test = ["Aqua", "PrettyTables", "Test"]
+test = ["Aqua", "ChainRulesCore", "ForwardDiff", "PrettyTables", "StructArrays", "Test"]
 
 [weakdeps]
+ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 PrettyTables = "08abe8d2-0d0c-5749-adfa-8a2ac140af0d"
+StructArrays = "09ab397b-f2b6-538f-b94a-2f83cf4a842a"
 
 [extensions]
+CliffordAlgebrasChainRulesCoreExt = "ChainRulesCore"
+CliffordAlgebrasForwardDiffExt = "ForwardDiff"
 CliffordAlgebrasPrettyTablesExt = "PrettyTables"
+CliffordAlgebrasStructArraysExt = "StructArrays"

@@ -8,6 +8,10 @@ include("aqua.jl")
 const AQUA_ONLY = get(ENV, "AQUA_ONLY", "false") == "true"
 import LinearAlgebra
 import LinearAlgebra.SingularException
+import ForwardDiff, ChainRulesCore, StructArrays
+
+# Package extensions (AD rules for matrix functions, StructArrays) need Julia 1.9.
+const HAS_EXTENSIONS = isdefined(Base, :get_extension)
 
 @testset "CliffordAlgebras.jl" begin
     if AQUA_ONLY
@@ -439,6 +443,102 @@ import LinearAlgebra.SingularException
         w = @inferred inv(z)
         @test maximum(abs, vector(z * w) - vector(one(z))) < 1e-14
         @test_throws SingularException inv(1.0 + cl4.e1)
+    end
+
+    @testset "closed-form inverse" begin
+        g(ca, ks) = [i for i in 1:dimension(ca) if CliffordAlgebras.basegrade(ca, i) in ks]
+        rnd(ca, idx) = sum(randn() * basevector(ca, i) for i in idx)
+        for ca in (CliffordAlgebra(1), CliffordAlgebra(2), CliffordAlgebra(3), CliffordAlgebra(:PGA2D),
+                   CliffordAlgebra(:PGA3D), CliffordAlgebra(:STA), CliffordAlgebra(:CGA3D), CliffordAlgebra(2, 2, 1)),
+            ks in ((0, 1, 2, 3, 4, 5), (0, 2, 4), (1,), (2,), (1, 3, 5))
+            idx = g(ca, ks)
+            isempty(idx) && continue
+            x = rnd(ca, idx)
+            y = inv(x)
+            @test maximum(abs, vector(x * y - 1)) < 1e-10 * max(1, maximum(abs, vector(y)))
+            # inverse of a vector is a vector, of an even element even
+            ks == (1,) && @test isgrade(y, 1)
+            ks == (0, 2, 4) && @test iszero(odd(y))
+        end
+        cl3 = CliffordAlgebra(3)
+        z = (1 + 2im) + 3 * cl3.e1 - 1im * cl3.e1e2e3
+        @test z * inv(z) ≈ 1
+        @test_throws SingularException inv(1 + cl3.e1)
+        @test inv(2 * cl3.e1 * cl3.e2) == -0.5 * cl3.e1 * cl3.e2
+    end
+
+    @testset "automatic differentiation" begin
+        cl3 = CliffordAlgebra(3)
+        pga = CliffordAlgebra(:PGA3D)
+        e12, e01 = pga.e1 * pga.e2, pga.e0 * pga.e1
+        readout(x) = sum(coefficients(x) .* (1:length(coefficients(x))))
+        fd(f, x; h = 1e-6) = (f(x + h) - f(x - h)) / 2h
+        # generated code must not evaluate methods of the dual number type at generation time
+        d = ForwardDiff.Dual(1.0, 1.0)
+        @test eltype(d * cl3.e1 * cl3.e2) <: ForwardDiff.Dual
+        @test eltype(d * cl3.e1 + cl3.e2) <: ForwardDiff.Dual
+        @test eltype(inv(d + cl3.e1 + cl3.e1e2)) <: ForwardDiff.Dual
+        for f in (t -> readout(exp(t * (cl3.e1 ∧ cl3.e2)) ≀ cl3.e1),
+                  t -> readout(inv(2 + t * cl3.e1 + 0.3 * cl3.e2e3)),
+                  t -> readout(log(exp(t * (cl3.e1 ∧ cl3.e2)))),
+                  t -> readout(sqrt(exp(t * (cl3.e1 ∧ cl3.e2)))),
+                  t -> readout((1 + t * cl3.e1 + 0.3 * cl3.e1e2)^-2),
+                  t -> readout(exp(0.7 * (cl3.e1 ∧ cl3.e2))^t))
+            @test ForwardDiff.derivative(f, 0.4) ≈ fd(f, 0.4) rtol = 1e-6
+        end
+        # derivative at the identity, where the closed forms are smooth but sqrt is not
+        @test ForwardDiff.derivative(t -> readout(log(exp(t * (cl3.e1 ∧ cl3.e2)))), 0.0) ≈ 2
+        if HAS_EXTENSIONS
+            # general (matrix function) paths
+            for f in (t -> readout(log(exp(t * e12 + 0.2t * e01))),
+                      t -> readout(exp(0.5 * e12 + 0.3 * e01)^t),
+                      t -> readout(sin(t * cl3.e1 + 0.3 * cl3.e2e3)),
+                      t -> readout(sqrt(2 + t * cl3.e1 + 0.3 * cl3.e2e3)))
+                @test ForwardDiff.derivative(f, 0.4) ≈ fd(f, 0.4) rtol = 1e-6
+            end
+            h = t -> readout(exp(0.5 * e12 + 0.3 * e01)^t)
+            @test ForwardDiff.derivative(t -> ForwardDiff.derivative(h, t), 0.6) ≈
+                  (h(0.6 + 1e-4) - 2h(0.6) + h(0.6 - 1e-4)) / 1e-8 rtol = 1e-4
+
+            # reverse-mode rules, checked against ForwardDiff
+            CR = ChainRulesCore
+            x = 2 + 0.5 * cl3.e1 + 0.3 * cl3.e2e3 + 0.2 * cl3.e1e2e3
+            y, back = CR.rrule(inv, x)
+            @test y == inv(x)
+            ȳ = CR.Tangent{typeof(y)}(c = Tuple(1.0:length(coefficients(y))))
+            x̄ = back(ȳ)[2].c
+            K = length(coefficients(x))
+            xk(v) = MultiVector(typeof(algebra(x)), baseindices(x), Tuple(v))
+            @test collect(x̄) ≈ ForwardDiff.gradient(v -> readout(inv(xk(v))), collect(coefficients(x)))
+            A = CliffordAlgebras._lmatrix(CliffordAlgebras._closed(exp(0.5 * e12 + 0.3 * e01)))
+            Ȳ = randn(size(A))
+            for f in (log, sqrt, CliffordAlgebras._MatPow(0.3))
+                Y, mback = CR.rrule(CliffordAlgebras._applymatfun, f, A)
+                f̄, Ā = mback(Ȳ)[2:3]
+                @test Ā ≈ ForwardDiff.gradient(M -> real(sum(Ȳ .* CliffordAlgebras._applymatfun(f, M))), A)
+                if f isa CliffordAlgebras._MatPow
+                    @test f̄.t ≈ ForwardDiff.derivative(t -> real(sum(Ȳ .* CliffordAlgebras._applymatfun(CliffordAlgebras._MatPow(t), A))), 0.3)
+                end
+            end
+        end
+    end
+
+    @testset "broadcasting and batches" begin
+        pga = CliffordAlgebra(:PGA3D)
+        R = exp(0.3 * pga.e1 * pga.e2)
+        pts = [dual(i * pga.e1 + 2.0 * pga.e2 + pga.e0) for i in 1.0:5.0]
+        @test R .≀ pts == [R ≀ p for p in pts]
+        @test pts .* 2 ≈ 2 .* pts
+        @test isbitstype(eltype(pts))
+        @test reinterpret(eltype(pts), reinterpret(Float64, pts)) == pts
+        if HAS_EXTENSIONS
+            sa = StructArrays.StructArray(pts)
+            cols = StructArrays.components(sa)
+            @test length(cols) == length(coefficients(pts[1])) && cols[1] isa Vector{Float64}
+            @test sa[3] == pts[3] && collect(sa) == pts
+            out = R .≀ sa
+            @test out isa StructArrays.StructArray && collect(out) ≈ R .≀ pts
+        end
     end
 
     @testset "inv in degenerate algebras" begin

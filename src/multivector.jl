@@ -368,30 +368,21 @@ end
 
 Returns the even grade projection of the MultiVector.
 """
-function even(mv::MultiVector)
-    ca = algebra(mv)
-    selector = findall(iseven, map(i -> basegrade(ca, i), baseindices(mv)))
-    if isempty(selector)
-        zero(mv)
-    else
-        MultiVector(Algebra(mv), baseindices(mv)[selector], coefficients(mv)[selector])
-    end
-end
-
+even(mv::MultiVector) = _parityselect(mv, Val(false))
 
 """
     odd(::MultiVector)
 
 Returns the odd grade projection of the MultiVector.
 """
-function odd(mv::MultiVector)
-    ca = algebra(mv)
-    selector = findall(isodd, map(i -> basegrade(ca, i), baseindices(mv)))
-    if isempty(selector)
-        zero(mv)
-    else
-        MultiVector(Algebra(mv), baseindices(mv)[selector], coefficients(mv)[selector])
-    end
+odd(mv::MultiVector) = _parityselect(mv, Val(true))
+
+# The components of mv with odd (or even) grade, or the scalar zero if there are none.
+@generated function _parityselect(mv::MultiVector{CA,T,BI,K}, ::Val{oddgrades}) where {CA,T,BI,K,oddgrades}
+    B = _basis(CA)
+    keep = [k for k in 1:K if isodd(_basegrade(B, BI[k])) == oddgrades]
+    isempty(keep) && return :(MultiVector(CA, zero(T)))
+    :(MultiVector{CA,T,$(BI[keep]),$(length(keep))}(($((:(coefficients(mv)[$k]) for k in keep)...),)))
 end
 
 """
@@ -399,7 +390,17 @@ end
 
 Returns the grade involution of the MultiVector, i.e. even(mv) - odd(mv).
 """
-grin(mv::MultiVector) = even(mv) - odd(mv)
+grin(mv::MultiVector) = _signflip(mv, Val(:grin))
+
+# mv with the signs of its components flipped according to the grade involution (:grin),
+# reversion (:reverse), or for the grades in the tuple op.
+@generated function _signflip(mv::MultiVector{CA,T,BI,K}, ::Val{op}) where {CA,T,BI,K,op}
+    B = _basis(CA)
+    sign(i) = op === :grin ? (isodd(_basegrade(B, i)) ? -1 : 1) :
+              op === :reverse ? _basereverse(B, i) : (_basegrade(B, i) in op ? -1 : 1)
+    args = [sign(BI[k]) > 0 ? :(c[$k]) : :(-c[$k]) for k in 1:K]
+    :(c = coefficients(mv); MultiVector{CA,T,BI,K}(($(args...),)))
+end
 
 """
     dual(mv::MultiVector)
@@ -472,12 +473,7 @@ hodge(mv::MultiVector{CA}) where {CA} = reverse(mv) * pseudoscalar(CA)
 
 Returns the MultiVector that has all the basis vector products reversed.
 """
-@inline function reverse(mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
-    # Reverses the order of the canonical basis products
-    s = map(n -> basereverse(CA, n), BI)
-    new_coeffs = coefficients(mv) .* s
-    MultiVector{CA,T,BI,K}(new_coeffs)
-end
+@inline reverse(mv::MultiVector) = _signflip(mv, Val(:reverse))
 
 """
     ~a
