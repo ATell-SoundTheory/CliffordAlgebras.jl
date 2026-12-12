@@ -21,6 +21,32 @@ julia> cl2 = Cl(2); cl3 = Cl(3); sta = Cl(:Spacetime); pga = Cl(:PGA3D); cga = C
 true
 ```
 
+## Basis blades and display
+
+`basis` returns the blades as a `NamedTuple` for destructuring in any scope; `@basis` binds
+all blades at once (`@basis cl3 e1 e2` binds only the listed ones of a runtime algebra).
+
+```jldoctest basis
+julia> using CliffordAlgebras
+
+julia> (; e1, e2, e3) = basis(CliffordAlgebra(3)); e1 * e2 + e3
++1×e3+1×e1e2 ∈ Cl(3, 0, 0)
+
+julia> @basis P = :PGA2D;  # binds P, e1, e2, e0, e1e2, ...
+
+julia> x = 1 + 2 * e1 - 3 * e1e2
++1+2×e1-3×e1e2 ∈ Cl(2, 0, 1)
+
+julia> print(IOContext(stdout, :clifford_style => :subscript), x)
++1+2×e₁-3×e₁₂ ∈ Cl(2, 0, 1)
+
+julia> CliffordAlgebras.latex(x)  # used by show(io, MIME"text/latex"(), x)
+"1 + 2 e_{1} - 3 e_{12}"
+```
+
+`CliffordAlgebras.set_display_style(:subscript)` changes the default style. Inside arrays and
+other compact output the `∈ Cl(...)` suffix is omitted.
+
 ## Unicode operators (with ASCII fallbacks)
 
 - Geometric product: `a * b`
@@ -63,7 +89,7 @@ PGA motor (rotation+translation):
 ```jldoctest cheatsheet
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3, e0 = basevector(pga,1), basevector(pga,2), basevector(pga,3), basevector(pga,:e0);
+julia> (; e1, e2, e3, e0) = basis(pga);
 
 julia> B = (π/12)*(e1 ∧ e2); T = 0.05*(e0 ∧ e1); M = exp(B+T);
 

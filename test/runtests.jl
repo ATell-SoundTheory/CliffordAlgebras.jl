@@ -479,6 +479,54 @@ import LinearAlgebra.SingularException
         @test eltype(float(e1)) == Float64 && float(e1) == e1
     end
 
+    @testset "basis bindings and display" begin
+        cl3 = CliffordAlgebra(3)
+        b = basis(cl3)
+        @test keys(b) == (:e1, :e2, :e3, :e1e2, :e3e1, :e2e3, :e1e2e3)
+        @test b.e3e1 == cl3.e3 * cl3.e1
+
+        Q = @basis P = :PGA2D
+        @test Q === P === CliffordAlgebra(:PGA2D)
+        @test e1 * e0 == P.e1 * P.e0
+        @test e1e2 == P.e1 * P.e2
+        @test_throws Exception @eval @basis cl3 1
+        function literalbasis()
+            @basis (2, 0, 0)
+            e1e2 * e1
+        end
+        @test literalbasis() == -basevector(CliffordAlgebra(2), :e2)
+        function selected(ca)
+            @basis ca e1 e2
+            e1 * e2
+        end
+        @test selected(cl3) == cl3.e1e2
+
+        x = 1 + 2 * cl3.e1 - 3 * cl3.e1 * cl3.e2
+        @test sprint(show, x) == "+1+2×e1-3×e1e2 ∈ Cl(3, 0, 0)"
+        @test sprint(show, x; context = :compact => true) == "+1+2×e1-3×e1e2"
+        @test sprint(show, x; context = :clifford_style => :subscript) == "+1+2×e₁-3×e₁₂ ∈ Cl(3, 0, 0)"
+        @test !occursin("∈", sprint(show, MIME"text/plain"(), [x, x]) |> s -> split(s, '\n')[2])
+        cga = CliffordAlgebra(:CGA3D)
+        @test sprint(show, cga.e1 * cga.e₊; context = :clifford_style => :subscript) == "+1×e₁₊ ∈ Cl(4, 1, 0)"
+        cl11 = CliffordAlgebra(11)
+        @test sprint(show, cl11.e1 * cl11.e10; context = :clifford_style => :subscript) == "+1×e₁e₁₀ ∈ Cl(11, 0, 0)"
+        old = CliffordAlgebras.set_display_style(:subscript)
+        @test CliffordAlgebras.display_style() == :subscript
+        @test sprint(show, cl3.e2) == "+1×e₂ ∈ Cl(3, 0, 0)"
+        CliffordAlgebras.set_display_style(old)
+        @test_throws ArgumentError CliffordAlgebras.set_display_style(:nope)
+
+        @test CliffordAlgebras.latex(x) == "1 + 2 e_{1} - 3 e_{12}"
+        @test CliffordAlgebras.latex(zero(x)) == "0"
+        @test CliffordAlgebras.latex(1//2 - cl3.e1) == "\\frac{1}{2} - e_{1}"
+        @test CliffordAlgebras.latex(1e-7 - (1 + 2im) * cl3.e2 + 1im * cl3.e3) ==
+              "1.0 \\times 10^{-7} - (1.0 + 2.0i) e_{2} + i e_{3}"
+        @test CliffordAlgebras.latex(cga.e1 * cga.e₊) == "e_{1+}"
+        sta = CliffordAlgebra(:STA)
+        @test CliffordAlgebras.latex(sta.t * sta.x) == "t x"
+        @test sprint(show, MIME"text/latex"(), x) == "\$1 + 2 e_{1} - 3 e_{12}\$"
+    end
+
     @testset "duals and complements" begin
         for ca in (CliffordAlgebra(3), CliffordAlgebra(4), CliffordAlgebra(:PGA3D), CliffordAlgebra(:STA), CliffordAlgebra(:CGA2D))
             I = pseudoscalar(ca)

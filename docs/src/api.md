@@ -7,7 +7,17 @@ This page lists the public API and selected internal functions for advanced user
 ```@autodocs
 Modules = [CliffordAlgebras]
 Private = false
-Order = [:type, :function]
+Order = [:type, :macro, :function]
+```
+
+## Display
+
+These functions are public but not exported:
+
+```@docs
+CliffordAlgebras.latex
+CliffordAlgebras.set_display_style
+CliffordAlgebras.display_style
 ```
 
 ## Internal API (advanced)

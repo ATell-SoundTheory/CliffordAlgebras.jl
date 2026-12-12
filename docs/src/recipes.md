@@ -17,7 +17,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3 = basevector(pga,1), basevector(pga,2), basevector(pga,3);
+julia> (; e1, e2, e3) = basis(pga);
 
 julia> n = e2;  # plane normal (unit for simplicity)
 
@@ -36,7 +36,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3, e0 = basevector(pga,1), basevector(pga,2), basevector(pga,3), basevector(pga,:e0);
+julia> (; e1, e2, e3, e0) = basis(pga);
 
 julia> plane_xy = e3;  # z=0 plane
 
@@ -57,7 +57,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3 = basevector(pga,1), basevector(pga,2), basevector(pga,3);
+julia> (; e1, e2, e3) = basis(pga);
 
 julia> plane = e3;  # z=0
 
@@ -76,7 +76,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3 = basevector(pga,1), basevector(pga,2), basevector(pga,3);
+julia> (; e1, e2, e3) = basis(pga);
 
 julia> plane_xy = e3;      # z=0
 
@@ -101,7 +101,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3, e0 = basevector(pga,1), basevector(pga,2), basevector(pga,3), basevector(pga,:e0);
+julia> (; e1, e2, e3, e0) = basis(pga);
 
 julia> B = (π/12) * (e1 ∧ e2);      # rotate about z
 
@@ -170,7 +170,7 @@ julia> using CliffordAlgebras
 
 julia> cga = CliffordAlgebra(:CGA3D);
 
-julia> e1, e2, e3 = basevector(cga,1), basevector(cga,2), basevector(cga,3);
+julia> (; e1, e2, e3) = basis(cga);
 
 julia> B = (π/6) * (e1 ∧ e2);
 
@@ -191,7 +191,7 @@ julia> using CliffordAlgebras
 
 julia> cga = CliffordAlgebra(:CGA3D);
 
-julia> e1, e2, e3 = basevector(cga,1), basevector(cga,2), basevector(cga,3);
+julia> (; e1, e2, e3) = basis(cga);
 
 julia> eplus, eminus = basevector(cga,:e₊), basevector(cga,:e₋);
 
@@ -221,7 +221,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3, e0 = basevector(pga,1), basevector(pga,2), basevector(pga,3), basevector(pga,:e0);
+julia> (; e1, e2, e3, e0) = basis(pga);
 
 julia> B = (π/10) * (e1 ∧ e2);
 
@@ -284,7 +284,7 @@ julia> using CliffordAlgebras
 
 julia> cga = CliffordAlgebra(:CGA3D);
 
-julia> e1, e2, e3 = basevector(cga,1), basevector(cga,2), basevector(cga,3);
+julia> (; e1, e2, e3) = basis(cga);
 
 julia> C = (e1 ∧ e2) + (e2 ∧ e3);   # mock circle-like blade
 
@@ -301,7 +301,7 @@ julia> using CliffordAlgebras
 
 julia> cga = CliffordAlgebra(:CGA3D);
 
-julia> e1, e2, e3 = basevector(cga,1), basevector(cga,2), basevector(cga,3);
+julia> (; e1, e2, e3) = basis(cga);
 
 julia> S = (e1 ∧ e2 ∧ e3) + (e1 ∧ e2);  # mock sphere-like multivector
 
@@ -318,7 +318,7 @@ julia> using CliffordAlgebras
 
 julia> pga = CliffordAlgebra(:PGA3D);
 
-julia> e1, e2, e3 = basevector(pga,1), basevector(pga,2), basevector(pga,3);
+julia> (; e1, e2, e3) = basis(pga);
 
 julia> line = e1 ∧ e2;   # x–y axis line-like
 

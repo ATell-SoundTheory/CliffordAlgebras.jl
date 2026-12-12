@@ -508,31 +508,6 @@ The multivector with the coefficients converted to complex numbers.
 """
 Base.complex(mv::MultiVector) = map_coefficients(complex, mv)
 
-# Prints a coefficient with its sign; complex coefficients in parentheses.
-_showcoefficient(io::IO, c::Real) = c < 0 ? print(io, "-", -c) : print(io, "+", c)
-_showcoefficient(io::IO, c::Complex) = print(io, "+(", c, ")")
-
-function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
-    if all(iszero.(coefficients(m)))
-        print(io, 0)
-    else
-        for k = 1:K
-            if !iszero(coefficients(m)[k])
-                bs = basesymbol(CA, BI[k])
-                _showcoefficient(io, coefficients(m)[k])
-                bs == Symbol(:𝟏) || print(io, "×", bs)
-            end
-        end
-        print(io, " ∈ Cl", signature(CA))
-    end
-end
-
-
-function show(io::IO, m::MultiVector)
-    show_multivector(io, m)
-end
-
-
 """
     basevector(::CliffordAlgebra, n::Integer)
     basevector(::Type{<:CliffordAlgebra}, n::Integer)
