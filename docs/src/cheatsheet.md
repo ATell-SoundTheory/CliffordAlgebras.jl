@@ -71,6 +71,28 @@ julia> v = e1 + 2e2; v2 = M ≀ v; true
 true
 ```
 
+## Logarithms, roots and powers
+
+`log` inverts `exp`, so a rotor or motor can be scaled, halved or interpolated:
+
+```jldoctest cheatsheet
+julia> R = exp((π/4) * (cl3.e1 ∧ cl3.e2));
+
+julia> log(R) ≈ (π/4) * (cl3.e1 ∧ cl3.e2)
+true
+
+julia> sqrt(R) ≈ R^0.5 ≈ exp((π/8) * (cl3.e1 ∧ cl3.e2))
+true
+
+julia> R^4 ≈ -1                      # four eighth turns = a full turn: -1 as a rotor
+true
+
+julia> M^(1/3) * M^(1/3) * M^(1/3) ≈ M
+true
+```
+
+`sin`, `cos`, `tan`, `sinh`, `cosh` and `tanh` are also defined for multivectors.
+
 ## Outermorphism (linear transform)
 
 ```jldoctest cheatsheet

@@ -374,6 +374,59 @@ import LinearAlgebra.SingularException
         end
     end
 
+    @testset "elementary functions" begin
+        C = CliffordAlgebra(:Complex)
+        tocomplex(x) = scalar(x) + coefficient(x, :i) * im
+        for z in (1.0 + 2.0im, -0.5 + 0.3im, 2.0 - 1.0im)
+            x = real(z) + imag(z) * C.i
+            for f in (log, sqrt, exp, sin, cos, tan, sinh, cosh, tanh)
+                @test tocomplex(f(x)) ≈ f(z)
+            end
+            @test tocomplex(x^3) ≈ z^3 && tocomplex(x^-2) ≈ z^-2 && tocomplex(x^0.7) ≈ z^0.7
+        end
+
+        # rotors (closed form) and general multivectors (matrix functions)
+        Cl3 = CliffordAlgebra(3)
+        for k in 1:10
+            R = exp(sin(k) * Cl3.e1e2 + cos(3k) * Cl3.e1 * Cl3.e3 + 0.3 * Cl3.e2e3)
+            @test exp(log(R)) ≈ R
+            @test grade(log(R), 0) ≈ 0 atol = 1e-12
+            @test sqrt(R)^2 ≈ R && (R^(1/3))^3 ≈ R
+            @test R^0.5 ≈ sqrt(R)
+            x = 1 + 0.2 * sum(sin(k + i) * basevector(Cl3, i) for i in 1:8)
+            @test exp(log(x)) ≈ x && sqrt(x)^2 ≈ x
+            @test sin(x)^2 + cos(x)^2 ≈ 1 && cosh(x)^2 - sinh(x)^2 ≈ 1
+            @test tan(x) ≈ sin(x) * inv(cos(x)) && tanh(x) ≈ sinh(x) * inv(cosh(x))
+        end
+
+        # motors in PGA3D, boosts in STA, translators (nilpotent)
+        P = CliffordAlgebra(:PGA3D)
+        for k in 1:10
+            B = sin(k) * P.e1 * P.e2 + 0.7 * P.e0 * P.e3 + cos(k) * P.e2 * P.e3 - 0.3k * P.e0 * P.e1
+            M = exp(B)
+            @test exp(log(M)) ≈ M && (M^(1/3))^3 ≈ M && sqrt(M) * sqrt(M) ≈ M
+        end
+        tB = 0.5 * (P.e0 * P.e1 + 2 * P.e0 * P.e3)
+        @test log(1 + tB) ≈ tB
+        S = CliffordAlgebra(:STA)
+        L = exp(0.8 * S.x * S.t)
+        @test log(L) ≈ 0.8 * S.x * S.t && L^2 ≈ exp(1.6 * S.x * S.t)
+
+        # integer powers: closed-basis results, type stable, negative powers
+        x = 1 + Cl3.e1 + 2 * Cl3.e1e2
+        @test all(x^n ≈ foldl(*, fill(x, n); init = one(x)) for n in 0:6)
+        @test x^-2 ≈ inv(x)^2
+        xf = 1.0 * x
+        @test @inferred(xf^3) isa MultiVector && typeof(xf^3) == typeof(xf^7) == typeof(xf^-2)
+        @test x^0 ≈ 1 && eltype(x^2) == Int && eltype(x^-1) == Float64
+
+        # no real values
+        @test_throws DomainError log(-1.0 + 0.0 * C.i)
+        @test_throws DomainError sqrt(MultiVector(C, -4.0))
+        @test_throws DomainError log(0.5 + S.x * S.t)
+        @test log(MultiVector(C, 2)) ≈ log(2)
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),

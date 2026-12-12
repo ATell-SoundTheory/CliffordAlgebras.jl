@@ -353,6 +353,23 @@ julia> v2 = R ≀ v; true
 true
 ```
 
+Blending the generators as above is not the same as interpolating between the two rotations
+themselves. For that, take the fractional power of the relative rotation (spherical linear
+interpolation); it works the same way for PGA motors:
+
+```jldoctest
+julia> using CliffordAlgebras
+
+julia> cl3 = CliffordAlgebra(3);
+
+julia> R1, R2 = exp((π/8) * cl3.e1 * cl3.e2), exp((π/5) * cl3.e2 * cl3.e3);
+
+julia> slerp(R1, R2, t) = R1 * (inv(R1) * R2)^t;
+
+julia> slerp(R1, R2, 0) ≈ R1 && slerp(R1, R2, 1) ≈ R2
+true
+```
+
 ### STA: electromagnetic field transform under boost
 
 ```jldoctest
