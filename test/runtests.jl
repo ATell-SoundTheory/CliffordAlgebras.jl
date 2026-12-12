@@ -427,6 +427,30 @@ import LinearAlgebra.SingularException
         @test log(MultiVector(C, 2)) ≈ log(2)
     end
 
+    @testset "complex coefficients" begin
+        cl3 = CliffordAlgebra(3)
+        a = (1 + 2im) * cl3.e1 + 3 * cl3.e1 * cl3.e2 - 0.5im
+        b = 0.3 + (2 - 1im) * cl3.e2 + 1im * cl3.e1 * cl3.e2 * cl3.e3
+        @test eltype(a) == ComplexF64
+        # complex products agree with splitting into real and imaginary multivectors
+        @test real(a * b) ≈ real(a) * real(b) - imag(a) * imag(b)
+        @test imag(a * b) ≈ real(a) * imag(b) + imag(a) * real(b)
+        @test real(a ∧ b) ≈ real(a) ∧ real(b) - imag(a) ∧ imag(b)
+        @test complex(real(a)) + 1im * imag(a) ≈ a
+        @test inv(a) * a ≈ 1 && a / a ≈ 1
+        @test exp(a) * exp(-a) ≈ 1 && exp(log(a)) ≈ a && sqrt(a)^2 ≈ a
+        @test vector(exp(a)) ≈ exp(matrix(a))[:, 1]
+        @test a^3 ≈ a * a * a && complex(2.0 * cl3.e1)^(0.5 + 0.5im) ≈ exp((0.5 + 0.5im) * log(complex(2.0 * cl3.e1)))
+        @test (1im * cl3.e1) * (1im * cl3.e1) ≈ -1
+        @test MultiVector(cl3, (1 + 1im, 2, 3)) == (1 + 1im) * cl3.e1 + 2 * cl3.e2 + 3 * cl3.e3
+        @test MultiVector(cl3, (1, 2.5, 3)) == cl3.e1 + 2.5 * cl3.e2 + 3 * cl3.e3
+        @test sprint(show, (1 + 2im) * cl3.e1) == "+(1 + 2im)×e1 ∈ Cl(3, 0, 0)"
+        # negative scalars have complex logarithms and roots
+        @test log(MultiVector(cl3, -1.0 + 0im)) ≈ π * im
+        @test sqrt(MultiVector(cl3, complex(-4.0))) ≈ 2im
+        @test_throws DomainError log(MultiVector(cl3, -1.0))
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),

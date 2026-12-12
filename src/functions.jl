@@ -76,6 +76,8 @@ end
     anticommute = all(_baseproduct(B, i, j)[2] + _baseproduct(B, j, i)[2] == 0 for i in G, j in G if i < j)
     kind = !(anticommute && all(==(squares[1]), squares)) ? :general :
            squares[1] == -1 ? :trig : squares[1] == 1 ? :hyp : :affine
+    # the closed forms below assume real coefficients
+    T <: Complex && (kind = :general)
     :(Val($(QuoteNode(kind))))
 end
 _simplekind(x::MultiVector) = _simplekind(typeof(x))
@@ -108,7 +110,7 @@ log(x::MultiVector) = _log(_simplekind(x), x)
 _log(::Val{:general}, x) = _matrixfunction(log, x, "log")
 function _log(::Val{:scalar}, x)
     y, s = _split(x)
-    s > 0 || throw(DomainError(x, "log of a non-positive scalar has no real value"))
+    s isa Real && !(s > 0) && throw(DomainError(x, "log of a non-positive scalar has no real value; use complex coefficients"))
     _compose(y, log(s), zero(s), ())
 end
 function _log(::Val{:trig}, x)
@@ -138,7 +140,7 @@ _sqrt(::Val{:general}, x) = _matrixfunction(sqrt, x, "sqrt")
 _sqrt(k::Val, x) = _relayout(typeof(_withscalar(x)), exp(log(x) / 2))
 function _sqrt(::Val{:scalar}, x)
     y, s = _split(x)
-    s >= 0 || throw(DomainError(x, "sqrt of a negative scalar has no real value"))
+    s isa Real && s < 0 && throw(DomainError(x, "sqrt of a negative scalar has no real value; use complex coefficients"))
     _compose(y, sqrt(s), zero(s), ())
 end
 
@@ -174,11 +176,12 @@ function _power_by_squaring(base::MultiVector, n::Integer)
     end
 end
 ^(x::MultiVector, t::Real) = _power(_simplekind(x), x, t)
+^(x::MultiVector, t::Complex) = _matrixfunction(M -> M^t, complex(x), "x^t")
 _power(::Val{:general}, x, t) = _matrixfunction(M -> M^t, x, "x^t")
 _power(::Val, x, t) = _relayout(typeof(_withscalar(x)), exp(t * log(x)))
 function _power(::Val{:scalar}, x, t)
     y, s = _split(x)
-    (s > 0 || isinteger(t)) || throw(DomainError(x, "a negative scalar has no real power $t"))
+    s isa Real && !(s > 0 || isinteger(t)) && throw(DomainError(x, "a negative scalar has no real power $t; use complex coefficients"))
     _compose(y, s^t, zero(s), ())
 end
 

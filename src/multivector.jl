@@ -17,7 +17,7 @@ struct MultiVector{CA,T,BI,K}
 end
 
 """
-    MultiVector(::Type{<:CliffordAlgebra}, BI::NTuple{K,Integer}, c::NTuple{K,Real})
+    MultiVector(::Type{<:CliffordAlgebra}, BI::NTuple{K,Integer}, c::NTuple{K,Union{Real,Complex}})
 
 Creates a sparse MultiVector with coefficients `c` for the basis indices `BI`.
 Indices must be unique and lie within `1:dimension(CA)`; they are sorted if necessary,
@@ -26,9 +26,10 @@ with the coefficients permuted accordingly.
 function MultiVector(
     ::Type{CA},
     BI::NTuple{K,<:Integer},
-    c::NTuple{K,<:Real},
+    c::NTuple{K,_Scalar},
 ) where {CA<:CliffordAlgebra,K}
     @assert K > 0
+    c = promote(c...)
     d = dimension(CA)
     all(i -> 1 <= i <= d, BI) || throw(ArgumentError("Basis indices must lie in 1:$d, got $BI."))
     allunique(BI) || throw(ArgumentError("Basis indices must be unique, got $BI."))
@@ -42,30 +43,30 @@ function MultiVector(
 end
 
 """
-    MultiVector(::CliffordAlgebra, a::Real)
-    MultiVector(::Type{<:CliffordAlgebra}, a::Real)
+    MultiVector(::CliffordAlgebra, a::Union{Real,Complex})
+    MultiVector(::Type{<:CliffordAlgebra}, a::Union{Real,Complex})
 
-Creates a MultiVector from the real number a with only a scalar component. The internal storage type of the MultiVector is the type of a.
+Creates a MultiVector from the number a with only a scalar component. The internal storage type of the MultiVector is the type of a.
 """
-function MultiVector(::Type{CA}, a::T) where {CA<:CliffordAlgebra,T<:Real}
+function MultiVector(::Type{CA}, a::T) where {CA<:CliffordAlgebra,T<:_Scalar}
     BI = (1,)
     K = 1
     MultiVector{CA,T,BI,K}((a,))
 end
-MultiVector(ca::CA, a::T) where {CA<:CliffordAlgebra,T<:Real} = MultiVector(CA, a)
+MultiVector(ca::CA, a::T) where {CA<:CliffordAlgebra,T<:_Scalar} = MultiVector(CA, a)
 
 """
-    MultiVector(::CliffordAlgebra, v::NTuple{N,T}) where {N,T<:Real}
-    MultiVector(::Type{<:CliffordAlgebra}, v::NTuple{N,T}) where {N,T<:Real}
+    MultiVector(::CliffordAlgebra, v::NTuple{N,T}) where {N,T<:Union{Real,Complex}}
+    MultiVector(::Type{<:CliffordAlgebra}, v::NTuple{N,T}) where {N,T<:Union{Real,Complex}}
 
 Creates a MultiVector by converting the provided vector v to a 1-vector. The internal storage type of the MultiVector is T.
 """
-function MultiVector(::Type{CA}, v::NTuple{N,<:Real}) where {CA<:CliffordAlgebra,N}
+function MultiVector(::Type{CA}, v::NTuple{N,_Scalar}) where {CA<:CliffordAlgebra,N}
     @assert N == order(CA) "Dimension count mismatch."
-    MultiVector(CA, Tuple(2:N+1), v)
+    MultiVector(CA, Tuple(2:N+1), promote(v...))
 end
 
-MultiVector(ca::CA, v::NTuple{N,<:Real}) where {CA<:CliffordAlgebra,N} =
+MultiVector(ca::CA, v::NTuple{N,_Scalar}) where {CA<:CliffordAlgebra,N} =
     MultiVector(CA, v)
 
 zero(::Type{<:MultiVector{CA,T}}) where {CA,T} = MultiVector(CA, zero(T))
@@ -85,8 +86,8 @@ isone(mv::MultiVector) =
 
 (==)(a::MultiVector{CA,Ta,BI}, b::MultiVector{CA,Tb,BI}) where {CA,Ta,Tb,BI} = coefficients(a) == coefficients(b)
 
-(==)(a::MultiVector{CA}, b::Real) where CA = a == MultiVector(CA, b)
-(==)(a::Real, b::MultiVector) = b == a
+(==)(a::MultiVector{CA}, b::_Scalar) where CA = a == MultiVector(CA, b)
+(==)(a::_Scalar, b::MultiVector) = b == a
 
 """
     isequal(a::MultiVector, b::MultiVector)
@@ -104,8 +105,8 @@ function isequal(a::MultiVector{CA}, b::MultiVector{CA}) where {CA}
     true
 end
 isequal(::MultiVector, ::MultiVector) = false
-isequal(a::MultiVector{CA}, b::Real) where {CA} = isequal(a, MultiVector(CA, b))
-isequal(a::Real, b::MultiVector) = isequal(b, a)
+isequal(a::MultiVector{CA}, b::_Scalar) where {CA} = isequal(a, MultiVector(CA, b))
+isequal(a::_Scalar, b::MultiVector) = isequal(b, a)
 
 const _multivector_hash_seed = UInt === UInt64 ? 0x6d3c1f0e2a9b4c57 : 0x2a9b4c57
 
@@ -222,10 +223,10 @@ baseindices(mv::MultiVector) = baseindices(typeof(mv))
     end
 end
 
-convert(T::Type{<:Real}, mv::MultiVector{CA,Tmv,(1,),1}) where {CA,Tmv} =
+convert(T::Type{<:_Scalar}, mv::MultiVector{CA,Tmv,(1,),1}) where {CA,Tmv} =
     convert(T, coefficients(mv)[1])
 
-function convert(T::Type{<:Real}, mv::MultiVector{CA,Tmv,BI}) where {CA,Tmv,BI}
+function convert(T::Type{<:_Scalar}, mv::MultiVector{CA,Tmv,BI}) where {CA,Tmv,BI}
     if BI[1] == 1
         if all(iszero.(coefficients(mv)[2:end]))
             convert(T, coefficients(mv)[1])
@@ -435,6 +436,31 @@ Return the conjugate of the MultiVector, i.e. reverse(grin(mv)).
 conj(mv::MultiVector) = reverse(grin(mv))
 
 
+"""
+    real(mv::MultiVector)
+
+The multivector of the real parts of the coefficients.
+"""
+Base.real(mv::MultiVector) = map_coefficients(real, mv)
+
+"""
+    imag(mv::MultiVector)
+
+The multivector of the imaginary parts of the coefficients.
+"""
+Base.imag(mv::MultiVector) = map_coefficients(imag, mv)
+
+"""
+    complex(mv::MultiVector)
+
+The multivector with the coefficients converted to complex numbers.
+"""
+Base.complex(mv::MultiVector) = map_coefficients(complex, mv)
+
+# Prints a coefficient with its sign; complex coefficients in parentheses.
+_showcoefficient(io::IO, c::Real) = c < 0 ? print(io, "-", -c) : print(io, "+", c)
+_showcoefficient(io::IO, c::Complex) = print(io, "+(", c, ")")
+
 function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
     if all(iszero.(coefficients(m)))
         print(io, 0)
@@ -442,19 +468,8 @@ function show_multivector(io::IO, m::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
         for k = 1:K
             if !iszero(coefficients(m)[k])
                 bs = basesymbol(CA, BI[k])
-                if bs == Symbol(:𝟏)
-                    if coefficients(m)[k] < 0
-                        print(io, "-", -coefficients(m)[k])
-                    else
-                        print(io, "+", coefficients(m)[k])
-                    end
-                else
-                    if coefficients(m)[k] < 0
-                        print(io, "-", -coefficients(m)[k], "×", bs)
-                    else
-                        print(io, "+", coefficients(m)[k], "×", bs)
-                    end
-                end
+                _showcoefficient(io, coefficients(m)[k])
+                bs == Symbol(:𝟏) || print(io, "×", bs)
             end
         end
         print(io, " ∈ Cl", signature(CA))

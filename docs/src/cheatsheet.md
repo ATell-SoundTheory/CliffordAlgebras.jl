@@ -93,6 +93,25 @@ true
 
 `sin`, `cos`, `tan`, `sinh`, `cosh` and `tanh` are also defined for multivectors.
 
+## Complex coefficients
+
+Coefficients can be complex, e.g. for the Pauli algebra (Cl(3) over ℂ) or the Dirac algebra:
+
+```jldoctest cheatsheet
+julia> σ1, σ2, σ3 = cl3.e1, cl3.e2, cl3.e3;
+
+julia> ψ = (1 + 2im) * σ1 + 3 * σ1 * σ2;
+
+julia> real(ψ), imag(ψ)
+(+1×e1+3×e1e2 ∈ Cl(3, 0, 0), +2×e1 ∈ Cl(3, 0, 0))
+
+julia> exp(log(ψ)) ≈ ψ
+true
+
+julia> sqrt(MultiVector(cl3, -4.0 + 0im))
++(0.0 + 2.0im) ∈ Cl(3, 0, 0)
+```
+
 ## Outermorphism (linear transform)
 
 ```jldoctest cheatsheet

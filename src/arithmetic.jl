@@ -36,13 +36,13 @@ import LinearAlgebra.SingularException
     Expr(:block, Expr(:meta, :inline), :(@inbounds MultiVector{$CA,$T,$BI,$K}($coeffsexpr)))
 end
 
-(+)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA, a) + b
-(+)(a::MultiVector{CA}, b::Real) where {CA} = a + MultiVector(CA, b)
+(+)(a::_Scalar, b::MultiVector{CA}) where {CA} = MultiVector(CA, a) + b
+(+)(a::MultiVector{CA}, b::_Scalar) where {CA} = a + MultiVector(CA, b)
 
 @inline (-)(a::MultiVector) = map_coefficients(-, a)
 @inline (-)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a + (-b)
-(-)(a::Real, b::MultiVector) = a + (-b)
-(-)(a::MultiVector, b::Real) = a + (-b)
+(-)(a::_Scalar, b::MultiVector) = a + (-b)
+(-)(a::MultiVector, b::_Scalar) = a + (-b)
 
 
 # Products with more terms than this are evaluated by a loop over a constant index
@@ -228,8 +228,8 @@ e2 * e1  # Returns -e1e2 (anticommutative for orthogonal vectors)
 See also: [`∧`](@ref), [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref)
 """
 @inline (*)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = geometricprod(a, b)
-@inline (*)(a::Real, b::MultiVector) = mul_with_scalar(a,b)
-@inline (*)(a::MultiVector, b::Real) = mul_with_scalar(b,a)
+@inline (*)(a::_Scalar, b::MultiVector) = mul_with_scalar(a,b)
+@inline (*)(a::MultiVector, b::_Scalar) = mul_with_scalar(b,a)
 
 @inline function map_coefficients(f, mv::MultiVector{CA,T,BI,K}) where {CA,T,BI,K}
     new_coeffs = map(f, coefficients(mv))
@@ -237,7 +237,7 @@ See also: [`∧`](@ref), [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref)
     MultiVector{CA,T_new, BI, K}(new_coeffs)
 end
 
-@inline function mul_with_scalar(s::Real,mv::MultiVector)
+@inline function mul_with_scalar(s::_Scalar,mv::MultiVector)
     map_coefficients(x->s*x,mv)
 end
 
@@ -273,9 +273,9 @@ e1 ∧ e1  # Returns 0
 See also: [`⋅`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`*`](@ref)
 """
 @inline (∧)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = exteriorprod(a, b)
-(∧)(a::MultiVector{CA}, b::Real) where {CA} = mul_with_scalar(b,a)
-(∧)(a::Real, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
-(∧)(a::Real, b::Real) = a * b
+(∧)(a::MultiVector{CA}, b::_Scalar) where {CA} = mul_with_scalar(b,a)
+(∧)(a::_Scalar, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
+(∧)(a::_Scalar, b::_Scalar) = a * b
 
 
 """
@@ -321,8 +321,8 @@ result = bivector ⋅ vector  # Returns -e2
 See also: [`∧`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`⋆`](@ref)
 """
 @inline (⋅)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = fatdotprod(a, b)
-(⋅)(a::MultiVector{CA}, b::Real) where {CA} = mul_with_scalar(b,a)
-(⋅)(a::Real, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
+(⋅)(a::MultiVector{CA}, b::_Scalar) where {CA} = mul_with_scalar(b,a)
+(⋅)(a::_Scalar, b::MultiVector{CA}) where {CA} = mul_with_scalar(a,b)
 
 
 """
@@ -331,9 +331,9 @@ See also: [`∧`](@ref), [`⨼`](@ref), [`⨽`](@ref), [`⋆`](@ref)
 Calculates the left contraction of the MultiVectors a and b.
 """
 @inline (⨼)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = leftcontractionprod(a, b)
-(⨼)(a::MultiVector{CA}, b::Real) where {CA} = a ⨼ MultiVector(CA,b)
-(⨼)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨼ b
-(⨼)(a::Real, b::Real) = a * b
+(⨼)(a::MultiVector{CA}, b::_Scalar) where {CA} = a ⨼ MultiVector(CA,b)
+(⨼)(a::_Scalar, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨼ b
+(⨼)(a::_Scalar, b::_Scalar) = a * b
 
 
 """
@@ -342,9 +342,9 @@ Calculates the left contraction of the MultiVectors a and b.
 Calculates the right contraction of the MultiVectors a and b.
 """
 @inline (⨽)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = rightcontractionprod(a, b)
-(⨽)(a::MultiVector{CA}, b::Real) where {CA} = a ⨽ MultiVector(CA,b)
-(⨽)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨽ b
-(⨽)(a::Real, b::Real) = a * b
+(⨽)(a::MultiVector{CA}, b::_Scalar) where {CA} = a ⨽ MultiVector(CA,b)
+(⨽)(a::_Scalar, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⨽ b
+(⨽)(a::_Scalar, b::_Scalar) = a * b
 
 """
     a ⋆ b
@@ -352,9 +352,9 @@ Calculates the right contraction of the MultiVectors a and b.
 Calculates the scalar product of the MultiVectors a and b.
 """
 @inline (⋆)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = scalarprod(a, b)
-(⋆)(a::MultiVector{CA}, b::Real) where {CA} = a ⋆ MultiVector(CA,b)
-(⋆)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⋆ b
-(⋆)(a::Real, b::Real) = a * b
+(⋆)(a::MultiVector{CA}, b::_Scalar) where {CA} = a ⋆ MultiVector(CA,b)
+(⋆)(a::_Scalar, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ⋆ b
+(⋆)(a::_Scalar, b::_Scalar) = a * b
 
 
 """
@@ -363,9 +363,9 @@ Calculates the scalar product of the MultiVectors a and b.
 Calculates the regressive product of the MultiVectors a and b.
 """
 @inline (∨)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = dual(dual(a) ∧ dual(b))
-(∨)(a::MultiVector{CA}, b::Real) where {CA} = a ∨ MultiVector(CA,b)
-(∨)(a::Real, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ∨ b
-(∨)(a::Real, b::Real) = zero(promote_type(typeof(a),typeof(b)))
+(∨)(a::MultiVector{CA}, b::_Scalar) where {CA} = a ∨ MultiVector(CA,b)
+(∨)(a::_Scalar, b::MultiVector{CA}) where {CA} = MultiVector(CA,a) ∨ b
+(∨)(a::_Scalar, b::_Scalar) = zero(promote_type(typeof(a),typeof(b)))
 
 
 function generatesymprod(@nospecialize(a::Type), @nospecialize(b::Type), P::Int)
@@ -416,9 +416,9 @@ Calculates the commutator ab-ba of two MultiVectors a and b.
 @inline (×₋)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
     inv(promote_type(Ta, Tb)(2)) * commutatorprod(a, b)
 
-(×₋)(::Ta, ::MultiVector{CA,Tb}) where {CA,Ta<:Real,Tb} = zero(promote_type(Ta, Tb))
-(×₋)(a::MultiVector, b::Real) = b ×₋ a
-(×₋)(::Ta, ::Tb) where {Ta<:Real,Tb<:Real} = zero(promote_type(Ta, Tb))
+(×₋)(::Ta, ::MultiVector{CA,Tb}) where {CA,Ta<:_Scalar,Tb} = zero(promote_type(Ta, Tb))
+(×₋)(a::MultiVector, b::_Scalar) = b ×₋ a
+(×₋)(::Ta, ::Tb) where {Ta<:_Scalar,Tb<:_Scalar} = zero(promote_type(Ta, Tb))
 
 """
     a ×₊ b
@@ -427,9 +427,9 @@ Calculates the anti-commutator ab+ba of two MultiVectors a and b.
 """
 @inline (×₊)(a::MultiVector{CA,Ta}, b::MultiVector{CA,Tb}) where {CA,Ta,Tb} =
     inv(promote_type(Ta, Tb)(2)) * anticommutatorprod(a, b)
-(×₊)(a::Real, b::MultiVector) = a * b
-(×₊)(a::MultiVector, b::Real) = a * b
-(×₊)(a::Real, b::Real) = a * b
+(×₊)(a::_Scalar, b::MultiVector) = a * b
+(×₊)(a::MultiVector, b::_Scalar) = a * b
+(×₊)(a::_Scalar, b::_Scalar) = a * b
 
 
 # Basis indices of r = a * b * reverse(a) that can be nonzero. Since
@@ -479,9 +479,9 @@ even or only odd grades, the result has the parity of `b`. For example, a rotor 
 a vector yields a pure vector rather than a vector plus a (numerically zero) trivector.
 """
 @inline (≀)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = sandwichproduct(a, b)
-(≀)(a::Real, b::MultiVector{CA}) where {CA} = a^2 * b
-(≀)(a::MultiVector{CA}, b::Real) where {CA} = sandwichproduct(a, MultiVector(CA, b))
-(≀)(a::Real, b::Real) = a^2 * b
+(≀)(a::_Scalar, b::MultiVector{CA}) where {CA} = a^2 * b
+(≀)(a::MultiVector{CA}, b::_Scalar) where {CA} = sandwichproduct(a, MultiVector(CA, b))
+(≀)(a::_Scalar, b::_Scalar) = a^2 * b
 
 
 """
@@ -538,7 +538,7 @@ end
 
 function default_rtol(mv1, mv2, atol)
     T = promote_type(eltype(mv1), eltype(mv2))
-    atol > 0 ? zero(float(T)) : sqrt(eps(float(T)))
+    atol > 0 ? zero(real(float(T))) : sqrt(eps(real(float(T))))
 end
 
 """
@@ -564,11 +564,11 @@ function Base.isapprox(mv1::MultiVector, mv2::MultiVector;
         isapprox(coefficient(mv1, i), coefficient(mv2, i); atol = atol, rtol = rtol, nans = nans)
     end
 end
-function Base.isapprox(mv::MultiVector, x::Real; kw...)
+function Base.isapprox(mv::MultiVector, x::_Scalar; kw...)
     CA = Algebra(mv)
     isapprox(mv, MultiVector(CA,x); kw...)
 end
-function Base.isapprox(x::Real, mv::MultiVector; kw...)
+function Base.isapprox(x::_Scalar, mv::MultiVector; kw...)
     CA = Algebra(mv)
     isapprox(mv, MultiVector(CA,x); kw...)
 end
@@ -717,8 +717,8 @@ end
 Calculates the MultiVector quotient a/b by evaluating a*inv(b).
 """
 (/)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = a * inv(b)
-(/)(a::Real, b::MultiVector{CA}) where {CA} = a * inv(b)
-(/)(a::MultiVector{CA}, b::Real) where {CA} = a * inv(b)
+(/)(a::_Scalar, b::MultiVector{CA}) where {CA} = a * inv(b)
+(/)(a::MultiVector{CA}, b::_Scalar) where {CA} = a * inv(b)
 
 """
     a \\ b
@@ -727,8 +727,8 @@ Calculates the MultiVector quotient a/b by evaluating a*inv(b).
 Left division defined as `inv(a) * b`.
 """
 (\)(a::MultiVector{CA}, b::MultiVector{CA}) where {CA} = inv(a) * b
-(\)(a::Real, b::MultiVector{CA}) where {CA} = inv(a) * b
-(\)(a::MultiVector{CA}, b::Real) where {CA} = inv(a) * b
+(\)(a::_Scalar, b::MultiVector{CA}) where {CA} = inv(a) * b
+(\)(a::MultiVector{CA}, b::_Scalar) where {CA} = inv(a) * b
 
 """
     exp(::MultiVector)
@@ -885,15 +885,15 @@ function exp_series(x::MultiVector)
     T = float(eltype(x))
     # Each basis blade acts on the algebra with operator norm at most one, so the
     # coefficient 1-norm bounds the norm of x. Scale it below 1/2.
-    l1 = T(sum(abs, coefficients(x)))
+    l1 = real(T)(sum(abs, coefficients(x)))
     s = iszero(l1) || !isfinite(l1) ? 0 : max(0, exponent(l1) + 2)
-    y = x * ldexp(one(T), -s)
+    y = x * ldexp(one(real(T)), -s)
     term = y * zero(T) + one(T)
     result = term
     for k in 1:1000
         term = term * y * inv(T(k))
         result += term
-        sum(abs, coefficients(term)) > eps(T) * sum(abs, coefficients(result)) || break
+        sum(abs, coefficients(term)) > eps(real(T)) * sum(abs, coefficients(result)) || break
     end
     for _ in 1:s
         result *= result

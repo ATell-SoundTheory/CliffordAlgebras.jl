@@ -1,3 +1,6 @@
+# Coefficient and scalar types of multivectors.
+const _Scalar = Union{Real,Complex}
+
 # Utility functions for CliffordAlgebras.jl
 
 """
