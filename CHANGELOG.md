@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
 ## Unreleased
+- New: promotion and conversion between multivector layouts of the same algebra and with scalars (`[e1, e1e2, 2.0]` is now a concretely typed vector; inexact conversions throw an `InexactError`), and `abs`, `abs2`, `normalize`, `float` and a fused `muladd` for multivectors.
 - New: complex coefficients. Multivectors accept `Real` or `Complex` coefficients throughout (products, `inv`, `exp`, `log`, `sqrt`, powers, ...), e.g. for the Pauli and Dirac algebras; `real`, `imag` and `complex` act on the coefficients. Constructors from tuples promote mixed coefficient types.
 - New: `log`, `sqrt`, integer and real powers (`x^n`, `x^t`), and `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh` for multivectors. Rotors, boosts, translators and other elements of the form scalar plus anticommuting blades of equal square use closed forms; everything else uses matrix functions of the left-multiplication representation on the smallest multiplication-closed basis. `log` inverts `exp`, so `R^t` and `R1 * (inv(R1) * R2)^t` interpolate rotations and motors. Integer powers are type-stable.
 - Fix: `⋅` now extends `LinearAlgebra.⋅` (alias of `LinearAlgebra.dot`) instead of defining a separate function, so loading both packages no longer makes `⋅` ambiguous. For multivectors, `dot(a, b)` therefore also returns the fat dot product. The method `⋅(::Real, ::Real)` was removed; LinearAlgebra already provides it.

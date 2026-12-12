@@ -451,6 +451,34 @@ import LinearAlgebra.SingularException
         @test_throws DomainError log(MultiVector(cl3, -1.0))
     end
 
+    @testset "number types" begin
+        cl3 = CliffordAlgebra(3)
+        e1, e2, e12 = cl3.e1, cl3.e2, cl3.e1 * cl3.e2
+        # promotion to the union of layouts, also with scalars
+        v = [e1, e12, 2.0]
+        @test isconcretetype(eltype(v)) && baseindices(eltype(v)) == (1, 2, 5)
+        @test v[2] == e12 && v[3] == 2 && eltype(eltype(v)) == Float64
+        @test isconcretetype(eltype([e1, (1 + 2im) * e2]))
+        @test promote_type(typeof(e1), typeof(1.5 * e12)) == typeof(convert(promote_type(typeof(e1), typeof(1.5 * e12)), e1))
+        # conversion is exact or throws
+        T = typeof(e1 + e12)
+        @test convert(T, e12) == e12 && convert(T, e12) isa T
+        @test convert(T, 0) == 0
+        @test_throws InexactError convert(T, e2)
+        @test_throws InexactError convert(typeof(e1), 1)
+        # magnitudes
+        @test abs(3 * e1 + 4 * e2) ≈ 5 && abs2(3 * e1 + 4 * e2) ≈ 25
+        @test abs(cl3.e1 * cl3.e2 * cl3.e3) ≈ 1
+        sta = CliffordAlgebra(:STA)
+        @test abs2(sta.x) == -1 && abs(sta.x) == 1
+        @test abs(normalize(3 * e1 + 4 * e2)) ≈ 1 && normalize(2.0 * exp(0.3 * e12)) ≈ exp(0.3 * e12)
+        @test_throws DomainError normalize(sta.t + sta.x)
+        # muladd and float
+        @test muladd(2, e1, e2) == 2 * e1 + e2 && muladd(e1, 0.5, e12) == 0.5 * e1 + e12
+        @test muladd(2.0, e1 + e12, e1) == 3 * e1 + 2 * e12
+        @test eltype(float(e1)) == Float64 && float(e1) == e1
+    end
+
     @testset "arithmetic for $cl" for cl in (
             CliffordAlgebra(3,0,0),
             CliffordAlgebra(2,1,0),

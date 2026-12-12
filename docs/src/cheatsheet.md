@@ -112,6 +112,24 @@ julia> sqrt(MultiVector(cl3, -4.0 + 0im))
 +(0.0 + 2.0im) ∈ Cl(3, 0, 0)
 ```
 
+## Collections, magnitudes and conversion
+
+Multivectors of one algebra promote to a common layout, so mixed collections are concretely
+typed:
+
+```jldoctest cheatsheet
+julia> v = [cl3.e1, cl3.e1 * cl3.e2, 2.0];
+
+julia> isconcretetype(eltype(v))
+true
+
+julia> abs(3 * cl3.e1 + 4 * cl3.e2), normalize(3 * cl3.e1 + 4 * cl3.e2) ≈ 0.6 * cl3.e1 + 0.8 * cl3.e2
+(5.0, true)
+
+julia> muladd(2, cl3.e1, cl3.e2) == 2 * cl3.e1 + cl3.e2
+true
+```
+
 ## Outermorphism (linear transform)
 
 ```jldoctest cheatsheet

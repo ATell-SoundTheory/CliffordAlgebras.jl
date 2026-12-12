@@ -23,12 +23,14 @@ export inv, adjoint
 export polarize, norm, norm_sqr
 export Λᵏ, exp, outermorphism
 export log, sqrt, ^, sin, cos, tan, sinh, cosh, tanh
+export abs, abs2, normalize, float, muladd
 
 include("utils.jl")
 include("algebra.jl")
 include("multivector.jl")
 include("arithmetic.jl")
 include("functions.jl")
+include("numbers.jl")
 include("precompile.jl")
 
 end
